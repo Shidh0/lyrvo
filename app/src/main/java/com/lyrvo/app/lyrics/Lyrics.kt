@@ -34,6 +34,7 @@ data class Lyrics(
 ) {
     val synced: Boolean get() = format != LyricsFormat.PLAIN
     val source: String get() = attribution.sourceName
+    val hasWordTiming: Boolean get() = lines.any { it.words.isNotEmpty() }
 }
 
 /** One class per lyrics source. Return null for "not found"; throw IOException on network errors. */
@@ -43,8 +44,23 @@ interface LyricsProvider {
     suspend fun fetch(query: TrackQuery): Lyrics?
 }
 
+enum class Outcome { WORD, LINE, PLAIN, NOT_FOUND, ERROR }
+
+/** What one provider answered, shown on the "no lyrics" screen so problems can be diagnosed. */
+data class ProviderReport(
+    val provider: String,
+    val outcome: Outcome,
+    val detail: String = "",
+    val ms: Long = 0L,
+)
+
 sealed interface LyricsResult {
-    data class Found(val lyrics: Lyrics) : LyricsResult
-    data object NotFound : LyricsResult
-    data object Error : LyricsResult
+    data class Found(
+        val lyrics: Lyrics,
+        val reports: List<ProviderReport> = emptyList(),
+        val fromCache: Boolean = false,
+    ) : LyricsResult
+
+    data class NotFound(val query: TrackQuery, val reports: List<ProviderReport>) : LyricsResult
+    data class Error(val query: TrackQuery, val reports: List<ProviderReport>) : LyricsResult
 }

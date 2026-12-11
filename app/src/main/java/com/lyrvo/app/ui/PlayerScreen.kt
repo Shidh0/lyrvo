@@ -86,8 +86,8 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
                 when (val r = result) {
                     null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     is LyricsResult.Found -> LyricsView(r.lyrics, player)
-                    LyricsResult.NotFound -> Message("No lyrics found for this song")
-                    LyricsResult.Error -> Message("Couldn't reach the lyrics server", "Retry") { retry++ }
+                    is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false) { retry++ }
+                    is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true) { retry++ }
                 }
             }
             Controls(player)
@@ -185,7 +185,7 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
             modifier = Modifier.fillMaxSize(),
         ) {
             itemsIndexed(lines) { index, line ->
-                LyricLineRow(line, active = index == currentIndex) { player.seekTo(line.timeMs) }
+                LyricItem(line, active = index == currentIndex, player = player) { player.seekTo(line.timeMs) }
             }
             item {
                 Text(
