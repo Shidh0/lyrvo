@@ -76,7 +76,7 @@ fun NoLyricsView(
 }
 
 @Composable
-private fun ReportRow(r: ProviderReport) {
+internal fun ReportRow(r: ProviderReport) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(
@@ -95,7 +95,7 @@ private fun ReportRow(r: ProviderReport) {
             Text(
                 r.detail,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = if (r.outcome == Outcome.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

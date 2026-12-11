@@ -64,6 +64,7 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     }
     val mediaId = player.currentMediaId
     var retry by remember { mutableIntStateOf(0) }
+    var showInfo by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<LyricsResult?>(null) }
 
     LaunchedEffect(mediaId, player.durationMs, retry) {
@@ -81,7 +82,7 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding()) {
-            TopBar(player, onClose)
+            PlayerTopBar(player, onClose, onInfo = { showInfo = true })
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val r = result) {
                     null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -91,6 +92,7 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
                 }
             }
             Controls(player)
+            if (showInfo) LyricsInfoSheet(result = result, onRefresh = { mediaId?.let { repo.clear(it) }; retry++ }, onDismiss = { showInfo = false })
         }
     }
 }

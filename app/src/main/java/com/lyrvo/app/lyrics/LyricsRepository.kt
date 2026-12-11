@@ -8,9 +8,9 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Tries the active providers in order and keeps the best result:
- * word-synced > line-synced > plain. It stops early only at word-synced lyrics.
- * Every provider's answer is recorded so the UI can explain "not found".
+ * For each active provider, tries your tags first, then cleaned versions of them.
+ * Keeps the best result: word-synced > line-synced > plain, and stops early only at
+ * word-synced. Every provider's answer is recorded so the UI can explain "not found".
  */
 class LyricsRepository(
     context: Context,
@@ -24,20 +24,36 @@ class LyricsRepository(
                 return@withContext LyricsResult.Found(it, fromCache = true)
             }
 
+            val variants = MetadataCleaner.variants(query)
             var best: Lyrics? = null
             val reports = ArrayList<ProviderReport>()
+
             for (p in registry.active()) {
                 val start = System.currentTimeMillis()
                 try {
-                    val l = p.fetch(query)
+                    var found: Lyrics? = null
+                    var matched = ""
+                    var tried = 0
+                    for (v in variants) {
+                        tried++
+                        val l = p.fetch(v.query)
+                        if (l != null) {
+                            found = l
+                            matched = v.label
+                            break
+                        }
+                    }
                     val ms = System.currentTimeMillis() - start
-                    if (l == null) {
-                        reports += ProviderReport(p.name, Outcome.NOT_FOUND, "", ms)
+                    val hit = found
+                    if (hit == null) {
+                        val plural = if (tried == 1) "query" else "queries"
+                        reports += ProviderReport(p.name, Outcome.NOT_FOUND, "tried $tried $plural", ms)
                     } else {
-                        reports += ProviderReport(p.name, outcomeOf(l), "", ms)
+                        val note = if (matched == variants.first().label) "" else "matched with: $matched"
+                        reports += ProviderReport(p.name, outcomeOf(hit), note, ms)
                         val current = best
-                        if (current == null || rank(l) > rank(current)) best = l
-                        if (rank(l) == 2) break
+                        if (current == null || rank(hit) > rank(current)) best = hit
+                        if (rank(hit) == 2) break
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -79,10 +95,7 @@ class LyricsRepository(
 
     private fun file(key: String) = File(dir, "$key.json")
 
-    /**
-     * Cache entries written before this version, or while a provider failed, are only trusted
-     * when they already are word-synced; otherwise we look again for something better.
-     */
+    /** Entries from failed or older lookups are only trusted when already word-synced. */
     private fun readCache(key: String): Lyrics? = try {
         val f = file(key)
         if (!f.exists()) null else {

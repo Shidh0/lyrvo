@@ -36,6 +36,7 @@ fun buildLyrics(raw: String, format: LyricsFormat, attribution: Attribution): Ly
         LyricsFormat.TTML -> TtmlParser.parse(raw)
         LyricsFormat.PLAIN -> LrcParser.plain(raw)
     }
-    if (lines.isEmpty()) return null
-    return Lyrics(lines, format, raw, attribution)
+    val cleaned = LyricsFilter.clean(lines)
+    if (cleaned.isEmpty()) return null
+    return Lyrics(cleaned, format, raw, attribution)
 }
