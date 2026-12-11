@@ -48,7 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lyrvo.app.PlayerConnection
-import com.lyrvo.app.lyrics.LrclibProvider
+import com.lyrvo.app.lyrics.ProviderRegistry
 import com.lyrvo.app.lyrics.LyricLine
 import com.lyrvo.app.lyrics.Lyrics
 import com.lyrvo.app.lyrics.LyricsRepository
@@ -60,7 +60,7 @@ import kotlinx.coroutines.delay
 fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     val context = LocalContext.current
     val repo = remember {
-        LyricsRepository(context.applicationContext, listOf(LrclibProvider()))
+        LyricsRepository(context.applicationContext, ProviderRegistry.get(context))
     }
     val mediaId = player.currentMediaId
     var retry by remember { mutableIntStateOf(0) }
@@ -189,7 +189,7 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
             }
             item {
                 Text(
-                    "Lyrics from ${lyrics.source}",
+                    creditText(lyrics),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 24.dp),
@@ -237,7 +237,7 @@ private fun PlainLyrics(lyrics: Lyrics) {
         }
         item {
             Text(
-                "Lyrics from ${lyrics.source}",
+                creditText(lyrics),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 24.dp),

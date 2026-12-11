@@ -7,10 +7,10 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
-/** Tries providers in order, prefers synced lyrics, and caches successes on disk. */
+/** Tries the active providers in order, prefers synced lyrics, caches successes on disk. */
 class LyricsRepository(
     context: Context,
-    private val providers: List<LyricsProvider>,
+    private val registry: ProviderRegistry,
 ) {
     private val dir = File(context.filesDir, "lyrics").apply { mkdirs() }
 
@@ -20,7 +20,7 @@ class LyricsRepository(
 
             var best: Lyrics? = null
             var sawError = false
-            for (p in providers) {
+            for (p in registry.active()) {
                 try {
                     val l = p.fetch(query) ?: continue
                     if (l.synced) {
@@ -44,13 +44,31 @@ class LyricsRepository(
             }
         }
 
+    fun clear(cacheKey: String) {
+        file(cacheKey).delete()
+    }
+
     private fun file(key: String) = File(dir, "$key.json")
 
     private fun readCache(key: String): Lyrics? = try {
         val f = file(key)
         if (!f.exists()) null else {
             val o = JSONObject(f.readText())
-            buildLyrics(o.getString("raw"), o.getBoolean("synced"), o.getString("source"))
+            val source = o.getString("source")
+            // Older cache files (step 5) have "synced" instead of "format".
+            val format = when {
+                o.has("format") -> LyricsFormat.valueOf(o.getString("format"))
+                o.optBoolean("synced", false) -> LyricsFormat.LRC
+                else -> LyricsFormat.PLAIN
+            }
+            val attribution = Attribution(
+                sourceName = source,
+                sourceUrl = o.strOrNull("sourceUrl")
+                    ?: if (source == "LRCLIB") "https://lrclib.net" else null,
+                submitterName = o.strOrNull("submitter"),
+                submitterUrl = o.strOrNull("submitterUrl"),
+            )
+            buildLyrics(o.getString("raw"), format, attribution)
         }
     } catch (e: Exception) {
         null
@@ -58,10 +76,14 @@ class LyricsRepository(
 
     private fun writeCache(key: String, l: Lyrics) {
         try {
+            val a = l.attribution
             val o = JSONObject()
                 .put("raw", l.raw)
-                .put("synced", l.synced)
-                .put("source", l.source)
+                .put("format", l.format.name)
+                .put("source", a.sourceName)
+            a.sourceUrl?.let { o.put("sourceUrl", it) }
+            a.submitterName?.let { o.put("submitter", it) }
+            a.submitterUrl?.let { o.put("submitterUrl", it) }
             file(key).writeText(o.toString())
         } catch (e: Exception) {
             // cache is best-effort

@@ -7,8 +7,10 @@ import org.json.JSONObject
 import kotlin.math.abs
 
 class LrclibProvider : LyricsProvider {
+    override val id = "lrclib"
     override val name = "LRCLIB"
     private val base = "https://lrclib.net/api"
+    private val attribution = Attribution("LRCLIB", "https://lrclib.net")
 
     override suspend fun fetch(query: TrackQuery): Lyrics? = withContext(Dispatchers.IO) {
         if (query.title.isBlank() || query.artist.isBlank()) return@withContext null
@@ -46,19 +48,15 @@ class LrclibProvider : LyricsProvider {
         if (o.optBoolean("instrumental", false)) {
             if (requireSynced) return null
             val text = "♪ Instrumental ♪"
-            return Lyrics(listOf(LyricLine(0L, text)), false, name, text)
+            return Lyrics(listOf(LyricLine(0L, text)), LyricsFormat.PLAIN, text, attribution)
         }
         val synced = o.strOrNull("syncedLyrics")
             ?.takeIf { it.isNotBlank() }
-            ?.let { buildLyrics(it, true, name) }
+            ?.let { buildLyrics(it, LyricsFormat.LRC, attribution) }
         if (synced != null) return synced
         if (requireSynced) return null
         return o.strOrNull("plainLyrics")
             ?.takeIf { it.isNotBlank() }
-            ?.let { buildLyrics(it, false, name) }
+            ?.let { buildLyrics(it, LyricsFormat.PLAIN, attribution) }
     }
 }
-
-// org.json's optString turns JSON null into the text "null", so check isNull first.
-private fun JSONObject.strOrNull(key: String): String? =
-    if (isNull(key)) null else getString(key)

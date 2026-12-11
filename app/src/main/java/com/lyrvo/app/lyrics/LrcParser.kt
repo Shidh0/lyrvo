@@ -30,8 +30,12 @@ object LrcParser {
             .map { LyricLine(0L, it) }
 }
 
-fun buildLyrics(raw: String, synced: Boolean, source: String): Lyrics? {
-    val lines = if (synced) LrcParser.parse(raw) else LrcParser.plain(raw)
+fun buildLyrics(raw: String, format: LyricsFormat, attribution: Attribution): Lyrics? {
+    val lines = when (format) {
+        LyricsFormat.LRC -> LrcParser.parse(raw)
+        LyricsFormat.TTML -> TtmlParser.parse(raw)
+        LyricsFormat.PLAIN -> LrcParser.plain(raw)
+    }
     if (lines.isEmpty()) return null
-    return Lyrics(lines, synced, source, raw)
+    return Lyrics(lines, format, raw, attribution)
 }
