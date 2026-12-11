@@ -5,12 +5,18 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.lyrvo.app.ui.LibraryScreen
 import com.lyrvo.app.ui.LyrvoTheme
+import com.lyrvo.app.ui.PlayerScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -33,7 +39,16 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        setContent { LyrvoTheme { LibraryScreen(player) } }
+        setContent {
+            LyrvoTheme {
+                var showPlayer by remember { mutableStateOf(false) }
+                LibraryScreen(player, onOpenPlayer = { showPlayer = true })
+                if (showPlayer && player.currentMediaId != null) {
+                    BackHandler { showPlayer = false }
+                    PlayerScreen(player, onClose = { showPlayer = false })
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
