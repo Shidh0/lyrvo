@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.lyrvo.app.ui.LibraryScreen
 import com.lyrvo.app.ui.LyrvoTheme
 import com.lyrvo.app.ui.PlayerScreen
+import com.lyrvo.app.ui.SettingsScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -42,10 +43,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             LyrvoTheme {
                 var showPlayer by remember { mutableStateOf(false) }
-                LibraryScreen(player, onOpenPlayer = { showPlayer = true })
+                var showSettings by remember { mutableStateOf(false) }
+                LibraryScreen(
+                    player,
+                    onOpenPlayer = { showPlayer = true },
+                    onOpenSettings = { showSettings = true },
+                )
                 if (showPlayer && player.currentMediaId != null) {
                     BackHandler { showPlayer = false }
                     PlayerScreen(player, onClose = { showPlayer = false })
+                }
+                if (showSettings) {
+                    BackHandler { showSettings = false }
+                    SettingsScreen(onClose = { showSettings = false })
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Button
@@ -54,7 +55,7 @@ private val AUDIO_PERMISSION =
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
-fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit) {
+fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -76,7 +77,7 @@ fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding()) {
             val list = songs
-            Header(count = list?.size)
+            Header(count = list?.size, onSettings = onOpenSettings)
             Box(Modifier.weight(1f)) {
                 when {
                     !granted -> PermissionPrompt { launcher.launch(AUDIO_PERMISSION) }
@@ -97,15 +98,23 @@ fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit) {
 }
 
 @Composable
-private fun Header(count: Int?) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text("Lyrvo", style = MaterialTheme.typography.headlineMedium)
-        if (count != null) {
-            Text(
-                "$count songs",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+private fun Header(count: Int?, onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Lyrvo", style = MaterialTheme.typography.headlineMedium)
+            if (count != null) {
+                Text(
+                    "$count songs",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        IconButton(onClick = onSettings) {
+            Icon(Icons.Rounded.Settings, contentDescription = "Lyrics sources")
         }
     }
 }
