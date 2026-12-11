@@ -104,6 +104,7 @@ class LyricsRepository(
     /** Asks every active source with exactly the typed title and artist (no length check). */
     suspend fun searchManual(title: String, artist: String): ManualResult =
         withContext(Dispatchers.IO) {
+            if (artist.isBlank()) return@withContext searchTitleOnly(title.trim())
             val variants = listOf(Variant("typed by you", TrackQuery(title.trim(), artist.trim(), "", 0)))
             val outcomes = coroutineScope {
                 registry.active().map { p -> async { queryProvider(p, variants) } }.awaitAll()
@@ -111,6 +112,50 @@ class LyricsRepository(
             val found = outcomes.mapNotNull { it.lyrics }.sortedByDescending { rank(it) }
             ManualResult(found, outcomes.map { it.report })
         }
+
+    /** No artist typed: only sources that can search by title alone are asked. */
+    private suspend fun searchTitleOnly(title: String): ManualResult {
+        val outcomes = coroutineScope {
+            registry.active().map { p -> async { titleOnly(p, title) } }.awaitAll()
+        }
+        val found = outcomes.flatMap { it.first }
+            .sortedByDescending { rank(it) } // stable: each source keeps its own order
+            .take(MAX_TITLE_RESULTS)
+        return ManualResult(found, outcomes.map { it.second })
+    }
+
+    private suspend fun titleOnly(
+        p: LyricsProvider,
+        title: String,
+    ): Pair<List<Lyrics>, ProviderReport> {
+        if (!p.searchesByTitle) {
+            val note = "needs an artist name"
+            return emptyList<Lyrics>() to ProviderReport(p.name, Outcome.NOT_FOUND, note, 0L)
+        }
+        val start = System.currentTimeMillis()
+        return try {
+            val list = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { p.searchTitle(title) }
+            val ms = System.currentTimeMillis() - start
+            when {
+                list == null -> {
+                    val note = "timed out after ${PROVIDER_TIMEOUT_MS / 1000} s"
+                    emptyList<Lyrics>() to ProviderReport(p.name, Outcome.ERROR, note, ms)
+                }
+                list.isEmpty() ->
+                    emptyList<Lyrics>() to ProviderReport(p.name, Outcome.NOT_FOUND, "nothing for \"$title\"", ms)
+                else -> {
+                    val best = list.maxBy { rank(it) }
+                    list to ProviderReport(p.name, outcomeOf(best), "${list.size} tracks matched", ms)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val ms = System.currentTimeMillis() - start
+            val note = e.message ?: e.javaClass.simpleName
+            emptyList<Lyrics>() to ProviderReport(p.name, Outcome.ERROR, note, ms)
+        }
+    }
 
     /** Keeps lyrics the user picked, so the song loads them first next time. */
     fun save(cacheKey: String, lyrics: Lyrics) {
@@ -179,5 +224,6 @@ class LyricsRepository(
 
     private companion object {
         const val PROVIDER_TIMEOUT_MS = 20_000L
+        const val MAX_TITLE_RESULTS = 10
     }
 }

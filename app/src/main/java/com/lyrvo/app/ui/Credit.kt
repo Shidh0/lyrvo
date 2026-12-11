@@ -19,7 +19,7 @@ fun creditText(lyrics: Lyrics): AnnotatedString = buildAnnotatedString {
     }
 }
 
-private fun AnnotatedString.Builder.appendLink(text: String, url: String?) {
+internal fun AnnotatedString.Builder.appendLink(text: String, url: String?) {
     if (url == null) {
         append(text)
         return

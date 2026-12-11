@@ -34,6 +34,8 @@ data class Lyrics(
     val format: LyricsFormat,
     val raw: String,
     val attribution: Attribution,
+    /** Which track a title-only search matched, for example "Song – Artist · Album · 3:45". */
+    val match: String? = null,
 ) {
     val synced: Boolean get() = format != LyricsFormat.PLAIN
     val source: String get() = attribution.sourceName
@@ -45,6 +47,12 @@ interface LyricsProvider {
     val id: String
     val name: String
     suspend fun fetch(query: TrackQuery): Lyrics?
+
+    /** True when [searchTitle] works with a title alone (no artist). */
+    val searchesByTitle: Boolean get() = false
+
+    /** Manual search with only a title. Several tracks may match, so this returns a list. */
+    suspend fun searchTitle(title: String): List<Lyrics> = emptyList()
 }
 
 enum class Outcome { WORD, LINE, PLAIN, NOT_FOUND, ERROR }
@@ -70,3 +78,17 @@ sealed interface LyricsResult {
 
 /** What a manual search found: one lyric per source that had something, plus every source's answer. */
 data class ManualResult(val candidates: List<Lyrics>, val reports: List<ProviderReport>)
+
+/** Moves a lyric in time. Positive = later. Never goes below 0. */
+fun Word.shifted(deltaMs: Long): Word =
+    copy(startMs = (startMs + deltaMs).coerceAtLeast(0L), endMs = (endMs + deltaMs).coerceAtLeast(0L))
+
+fun LyricLine.shifted(deltaMs: Long): LyricLine = copy(
+    timeMs = (timeMs + deltaMs).coerceAtLeast(0L),
+    endMs = if (endMs >= 0L) (endMs + deltaMs).coerceAtLeast(0L) else endMs,
+    words = words.map { it.shifted(deltaMs) },
+    romanWords = romanWords.map { it.shifted(deltaMs) },
+)
+
+fun List<LyricLine>.shifted(deltaMs: Long): List<LyricLine> =
+    if (deltaMs == 0L) this else map { it.shifted(deltaMs) }

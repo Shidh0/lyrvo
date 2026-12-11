@@ -54,6 +54,8 @@ import com.lyrvo.app.lyrics.Lyrics
 import com.lyrvo.app.lyrics.LyricsRepository
 import com.lyrvo.app.lyrics.LyricsResult
 import com.lyrvo.app.lyrics.MetadataCleaner
+import com.lyrvo.app.lyrics.OffsetStore
+import com.lyrvo.app.lyrics.shifted
 import com.lyrvo.app.lyrics.TrackQuery
 import kotlinx.coroutines.delay
 
@@ -80,6 +82,17 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
         }
     }
     var result by remember { mutableStateOf<LyricsResult?>(null) }
+    var showTiming by remember { mutableStateOf(false) }
+    // Per-song lyrics timing; positive shows the lyrics earlier.
+    var offsetMs by remember(mediaId) { mutableIntStateOf(OffsetStore.get(context, mediaId)) }
+    val changeOffset: (Int) -> Unit = { wanted ->
+        val id = player.currentMediaId
+        if (id != null) {
+            val value = wanted.coerceIn(-OffsetStore.LIMIT_MS, OffsetStore.LIMIT_MS)
+            OffsetStore.set(context, id, value)
+            offsetMs = value
+        }
+    }
 
     LaunchedEffect(mediaId, player.durationMs, retry) {
         result = null
@@ -103,11 +116,18 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding()) {
-            PlayerTopBar(player, onClose, onInfo = { showInfo = true })
+            val canTime = (result as? LyricsResult.Found)?.lyrics?.synced == true
+            PlayerTopBar(
+                player,
+                onClose,
+                onInfo = { showInfo = true },
+                onTiming = if (canTime) ({ showTiming = !showTiming }) else null,
+            )
+            if (canTime && showTiming) TimingBar(offsetMs, changeOffset)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val r = result) {
                     null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    is LyricsResult.Found -> LyricsView(r.lyrics, player)
+                    is LyricsResult.Found -> LyricsView(r.lyrics, player, offsetMs)
                     is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { picked = null; retry++ }, onSearch = openManual)
                     is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = { picked = null; retry++ }, onSearch = openManual)
                 }
@@ -194,21 +214,21 @@ private fun Message(text: String, action: String? = null, onAction: () -> Unit =
 }
 
 @Composable
-private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
+private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) {
     if (!lyrics.synced) {
         PlainLyrics(lyrics)
         return
     }
     val position by rememberPlaybackPosition(player)
-    val lines = lyrics.lines
+    val extras = rememberLyricExtras(lyrics)
+    // The timing offset moves every line (and word) in time; positive = earlier.
+    val lines = remember(extras.lines, offsetMs) { extras.lines.shifted(-offsetMs.toLong()) }
     // Position is only read inside derivedStateOf, so the screen recomposes
     // when the current line changes, not on every position tick.
     val currentIndex by remember(lines) { derivedStateOf { indexFor(lines, position) } }
 
-    val extras = rememberLyricExtras(lyrics)
-
     val listState = rememberLazyListState()
-    var firstScroll by remember(lines) { mutableStateOf(true) }
+    var firstScroll by remember(lyrics) { mutableStateOf(true) }
     LaunchedEffect(currentIndex) {
         if (currentIndex < 0) return@LaunchedEffect
         if (firstScroll) {
@@ -232,7 +252,7 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
                 ),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(extras.lines) { index, line ->
+                itemsIndexed(lines) { index, line ->
                     LyricItem(
                         line,
                         active = index == currentIndex,

@@ -19,16 +19,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
+import com.lyrvo.app.LibraryPrefs
+import com.lyrvo.app.SongRepository
 import com.lyrvo.app.lyrics.ProviderRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/** Lyrics sources: turn each on or off and set their order. Saved in ProviderRegistry. */
+/** Settings: library folders, lyrics sources (on/off and order), and About. */
 @Composable
 fun SettingsScreen(onClose: () -> Unit) {
     val context = LocalContext.current
@@ -39,6 +48,26 @@ fun SettingsScreen(onClose: () -> Unit) {
         mutableStateMapOf<String, Boolean>().apply {
             registry.all.forEach { put(it.id, registry.isEnabled(it.id)) }
         }
+    }
+
+    var showFolder by remember { mutableStateOf(LibraryPrefs.showFolder(context)) }
+    var hidden by remember { mutableStateOf(LibraryPrefs.hiddenFolders(context)) }
+    // Folder path to number of songs, loaded once when Settings opens.
+    var folders by remember { mutableStateOf<List<Pair<String, Int>>?>(null) }
+    LaunchedEffect(Unit) {
+        folders = withContext(Dispatchers.IO) {
+            SongRepository.loadSongs(context)
+                .groupingBy { it.folder }
+                .eachCount()
+                .toList()
+                .sortedBy { it.first.lowercase() }
+        }
+    }
+
+    val version = remember {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
     }
 
     fun move(index: Int, delta: Int) {
@@ -59,10 +88,86 @@ fun SettingsScreen(onClose: () -> Unit) {
                 IconButton(onClick = onClose) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
-                Text("Lyrics sources", style = MaterialTheme.typography.titleLarge)
+                Text("Settings", style = MaterialTheme.typography.titleLarge)
             }
             LazyColumn(Modifier.fillMaxSize()) {
-                item {
+                // ---- Library
+                item(key = "h-library") { SectionTitle("Library") }
+                item(key = "show-folder") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Show folder name in the song list",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = showFolder,
+                            onCheckedChange = {
+                                showFolder = it
+                                LibraryPrefs.setShowFolder(context, it)
+                            },
+                        )
+                    }
+                }
+                item(key = "folders-note") {
+                    Text(
+                        "Music folders. Turn a folder off to hide its songs from the library " +
+                            "(for example voice notes or ringtones). The songs stay on your phone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+                val list = folders
+                if (list == null) {
+                    item(key = "folders-loading") {
+                        Text(
+                            "Loading folders...",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                } else if (list.isEmpty()) {
+                    item(key = "folders-none") {
+                        Text(
+                            "No music folders found.",
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                } else {
+                    itemsIndexed(list, key = { _, f -> "folder:" + f.first }) { _, entry ->
+                        val folder = entry.first
+                        val name = folder.substringAfterLast('/').ifEmpty { "Storage root" }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(name, style = MaterialTheme.typography.titleMedium)
+                                val songs = if (entry.second == 1) "1 song" else "${entry.second} songs"
+                                val detail = if (folder.contains('/')) "$folder · $songs" else songs
+                                Text(
+                                    detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = folder !in hidden,
+                                onCheckedChange = { on ->
+                                    hidden = if (on) hidden - folder else hidden + folder
+                                    LibraryPrefs.setHidden(context, folder, hidden = !on)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // ---- Lyrics sources
+                item(key = "h-sources") { SectionTitle("Lyrics sources") }
+                item(key = "sources-note") {
                     Text(
                         "Lyrvo asks every turned-on source at the same time and keeps the best " +
                             "answer: word-by-word first, then line-by-line, then plain text. " +
@@ -73,7 +178,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                itemsIndexed(order, key = { _, id -> id }) { index, id ->
+                itemsIndexed(order, key = { _, id -> "source:$id" }) { index, id ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -98,7 +203,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                         )
                     }
                 }
-                item {
+                item(key = "sources-footer") {
                     Text(
                         "Changes apply to the next song you open. For a song whose lyrics are " +
                             "already saved, open the info button in the player and tap " +
@@ -108,7 +213,74 @@ fun SettingsScreen(onClose: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
                     )
                 }
+
+                // ---- About
+                item(key = "h-about") { SectionTitle("About") }
+                item(key = "about") { AboutBlock(version) }
             }
         }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun AboutBlock(version: String) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(
+            if (version.isEmpty()) "Lyrvo" else "Lyrvo $version",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            "A music player for the songs on your phone, with synced lyrics.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        Text(
+            buildAnnotatedString {
+                append("Source code: ")
+                appendLink("github.com/Shidh0/lyrvo", "https://github.com/Shidh0/lyrvo")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            buildAnnotatedString {
+                append("Lyrics come from ")
+                appendLink("LRCLIB", "https://lrclib.net")
+                append(" and ")
+                appendLink("Unison", "https://unison.betterlyrics.org")
+                append(
+                    ". Lyrvo does not include any lyrics: they are downloaded when you play a " +
+                        "song and kept on this phone. Each lyric is credited to its source in " +
+                        "the player.",
+                )
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            "Optional translation sends the lyric text to Google Translate, only if you turn " +
+                "it on. Japanese readings are made on the phone with Kuromoji (Apache License 2.0).",
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        Text(
+            "Built with Jetpack Compose and AndroidX Media3.",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+            modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
+        )
     }
 }

@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.lyrvo.app.LibraryPrefs
 import com.lyrvo.app.PlayerConnection
 import com.lyrvo.app.Song
 import com.lyrvo.app.SongRepository
@@ -66,7 +67,12 @@ private val AUDIO_PERMISSION =
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
-fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
+fun LibraryScreen(
+    player: PlayerConnection,
+    refreshKey: Int,
+    onOpenPlayer: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -91,11 +97,15 @@ fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit, onOpenSett
         search = ""
         focus.clearFocus()
     }
-    val shown = remember(songs, search) { songs?.let { filterSongs(it, search) } }
+    // Settings can hide folders or turn folder names on; refreshKey changes when it closes.
+    val hidden = remember(refreshKey) { LibraryPrefs.hiddenFolders(context) }
+    val showFolder = remember(refreshKey) { LibraryPrefs.showFolder(context) }
+    val visible = remember(songs, hidden) { songs?.filter { it.folder !in hidden } }
+    val shown = remember(visible, search) { visible?.let { filterSongs(it, search) } }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding().imePadding()) {
-            val list = songs
+            val list = visible
             Header(count = list?.size, onSettings = onOpenSettings)
             if (!list.isNullOrEmpty()) SearchBar(search, onChange = { search = it })
             Box(Modifier.weight(1f)) {
@@ -105,12 +115,15 @@ fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit, onOpenSett
                         CircularProgressIndicator()
                     }
                     list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No songs found on this device")
+                        Text(
+                            if (songs.isNullOrEmpty()) "No songs found on this device"
+                            else "All folders are turned off. Turn some on in Settings.",
+                        )
                     }
                     shown.isNullOrEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No songs match your search")
                     }
-                    else -> SongList(shown, player.currentMediaId) { index ->
+                    else -> SongList(shown, player.currentMediaId, showFolder) { index ->
                         focus.clearFocus()
                         // The queue stays the whole library, starting at the tapped song.
                         player.playQueue(list, list.indexOf(shown[index]))
@@ -139,7 +152,7 @@ private fun Header(count: Int?, onSettings: () -> Unit) {
             }
         }
         IconButton(onClick = onSettings) {
-            Icon(Icons.Rounded.Settings, contentDescription = "Lyrics sources")
+            Icon(Icons.Rounded.Settings, contentDescription = "Settings")
         }
     }
 }
@@ -195,16 +208,21 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
 }
 
 @Composable
-private fun SongList(songs: List<Song>, playingId: String?, onClick: (Int) -> Unit) {
+private fun SongList(
+    songs: List<Song>,
+    playingId: String?,
+    showFolder: Boolean,
+    onClick: (Int) -> Unit,
+) {
     LazyColumn(Modifier.fillMaxSize()) {
         itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
-            SongRow(song, isCurrent = song.id.toString() == playingId) { onClick(index) }
+            SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder) { onClick(index) }
         }
     }
 }
 
 @Composable
-private fun SongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
+private fun SongRow(song: Song, isCurrent: Boolean, showFolder: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -226,6 +244,15 @@ private fun SongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (showFolder && song.folderName.isNotEmpty()) {
+            Text(
+                song.folderName,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

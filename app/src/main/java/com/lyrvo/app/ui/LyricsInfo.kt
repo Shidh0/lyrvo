@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -36,7 +37,12 @@ import com.lyrvo.app.lyrics.LyricsResult
 
 /** Player top bar: close button, song title and artist, and an info button. */
 @Composable
-fun PlayerTopBar(player: PlayerConnection, onClose: () -> Unit, onInfo: () -> Unit) {
+fun PlayerTopBar(
+    player: PlayerConnection,
+    onClose: () -> Unit,
+    onInfo: () -> Unit,
+    onTiming: (() -> Unit)? = null,
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -58,6 +64,11 @@ fun PlayerTopBar(player: PlayerConnection, onClose: () -> Unit, onInfo: () -> Un
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (onTiming != null) {
+            IconButton(onClick = onTiming) {
+                Icon(Icons.Rounded.Timer, contentDescription = "Lyrics timing")
+            }
         }
         IconButton(onClick = onInfo) {
             Icon(Icons.Rounded.Info, contentDescription = "Lyrics info and options")

@@ -71,7 +71,7 @@ fun ManualSearchScreen(
     var loading by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<ManualResult?>(null) }
     var pending by remember { mutableStateOf<Lyrics?>(null) }
-    val canSearch = title.isNotBlank() && artist.isNotBlank() && !loading
+    val canSearch = title.isNotBlank() && !loading
 
     fun go() {
         if (!canSearch) return
@@ -118,7 +118,7 @@ fun ManualSearchScreen(
                 OutlinedTextField(
                     value = artist,
                     onValueChange = { artist = it },
-                    label = { Text("Artist") },
+                    label = { Text("Artist (optional)") },
                     leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                     trailingIcon = {
                         if (artist.isNotEmpty()) {
@@ -155,10 +155,11 @@ fun ManualSearchScreen(
                     item {
                         Text(
                             "Type the song the way it is usually written, for example just " +
-                                "\"I'm Shooting Star\" and the artist's name. Every turned-on " +
-                                "source is asked with exactly this text. The song length is not " +
-                                "checked, so the timing can be off if the lyrics are for a " +
-                                "different version.",
+                                "\"I'm Shooting Star\". With an artist, every turned-on source is " +
+                                "asked with exactly this text. With the title alone, only sources " +
+                                "that can search by title are asked (LRCLIB) and you pick from " +
+                                "the tracks it finds. The song length is not checked, so the " +
+                                "timing can be off if the lyrics are for a different version.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -167,7 +168,7 @@ fun ManualSearchScreen(
                     item {
                         Text("Nothing found", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Try the title without extra words, or another spelling of the artist.",
+                            "Try the title without extra words, or add the artist's name.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -218,10 +219,18 @@ private fun CandidateCard(lyrics: Lyrics, onUse: () -> Unit) {
     val preview = lyrics.lines.map { it.text }.filter { it.isNotBlank() }.take(4).joinToString("\n")
     OutlinedCard(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text(
-                "${lyrics.source} · ${manualSyncText(lyrics)}",
-                style = MaterialTheme.typography.titleSmall,
-            )
+            if (lyrics.match != null) {
+                Text(lyrics.match, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "${lyrics.source} · ${manualSyncText(lyrics)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Text(
+                    "${lyrics.source} · ${manualSyncText(lyrics)}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
             Text(
                 "${lyrics.lines.size} lines" +
                     (if (lyrics.lines.any { it.romanization != null }) " · romanization" else "") +

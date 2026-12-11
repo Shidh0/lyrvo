@@ -39,6 +39,35 @@ class LrclibProvider : LyricsProvider {
         best
     }
 
+    override val searchesByTitle = true
+
+    /** Title-only search: /api/search with just track_name (the artist is optional there). */
+    override suspend fun searchTitle(title: String): List<Lyrics> = withContext(Dispatchers.IO) {
+        if (title.isBlank()) return@withContext emptyList()
+        val body = Http.get("$base/search?${Http.query(listOf("track_name" to title))}")
+            ?: return@withContext emptyList()
+        val arr = JSONArray(body)
+        val out = ArrayList<Lyrics>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            if (o.optBoolean("instrumental", false)) continue
+            val lyrics = toLyrics(o) ?: continue
+            out += lyrics.copy(match = matchLabel(o))
+        }
+        out
+    }
+
+    private fun matchLabel(o: JSONObject): String {
+        val names = listOfNotNull(o.strOrNull("trackName"), o.strOrNull("artistName"))
+            .joinToString(" – ")
+        val parts = ArrayList<String>()
+        if (names.isNotEmpty()) parts += names
+        o.strOrNull("albumName")?.takeIf { it.isNotBlank() }?.let { parts += it }
+        val seconds = o.optDouble("duration", -1.0)
+        if (seconds > 0) parts += "%d:%02d".format((seconds / 60).toInt(), (seconds % 60).toInt())
+        return parts.joinToString(" · ")
+    }
+
     private suspend fun getExact(q: TrackQuery): Lyrics? {
         val params = buildList {
             add("track_name" to q.title)

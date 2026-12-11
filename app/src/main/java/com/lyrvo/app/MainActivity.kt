@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,8 +45,11 @@ class MainActivity : ComponentActivity() {
             LyrvoTheme {
                 var showPlayer by remember { mutableStateOf(false) }
                 var showSettings by remember { mutableStateOf(false) }
+                // Changes when Settings closes, so the library re-reads its folder choices.
+                var libraryVersion by remember { mutableIntStateOf(0) }
                 LibraryScreen(
                     player,
+                    refreshKey = libraryVersion,
                     onOpenPlayer = { showPlayer = true },
                     onOpenSettings = { showSettings = true },
                 )
@@ -54,8 +58,8 @@ class MainActivity : ComponentActivity() {
                     PlayerScreen(player, onClose = { showPlayer = false })
                 }
                 if (showSettings) {
-                    BackHandler { showSettings = false }
-                    SettingsScreen(onClose = { showSettings = false })
+                    BackHandler { showSettings = false; libraryVersion++ }
+                    SettingsScreen(onClose = { showSettings = false; libraryVersion++ })
                 }
             }
         }
