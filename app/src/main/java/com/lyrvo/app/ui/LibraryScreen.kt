@@ -5,23 +5,34 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,9 +42,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.lyrvo.app.PlayerConnection
 import com.lyrvo.app.Song
 import com.lyrvo.app.SongRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val AUDIO_PERMISSION =
@@ -41,7 +54,7 @@ private val AUDIO_PERMISSION =
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
-fun LibraryScreen() {
+fun LibraryScreen(player: PlayerConnection) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -62,17 +75,23 @@ fun LibraryScreen() {
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding()) {
-            Header(count = songs?.size)
-            when {
-                !granted -> PermissionPrompt { launcher.launch(AUDIO_PERMISSION) }
-                songs == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+            val list = songs
+            Header(count = list?.size)
+            Box(Modifier.weight(1f)) {
+                when {
+                    !granted -> PermissionPrompt { launcher.launch(AUDIO_PERMISSION) }
+                    list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No songs found on this device")
+                    }
+                    else -> SongList(list, player.currentMediaId) { index ->
+                        player.playQueue(list, index)
+                    }
                 }
-                songs!!.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No songs found on this device")
-                }
-                else -> SongList(songs!!)
             }
+            if (player.currentMediaId != null) MiniPlayer(player)
         }
     }
 }
@@ -109,18 +128,27 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
 }
 
 @Composable
-private fun SongList(songs: List<Song>) {
+private fun SongList(songs: List<Song>, playingId: String?, onClick: (Int) -> Unit) {
     LazyColumn(Modifier.fillMaxSize()) {
-        items(songs, key = { it.id }) { song -> SongRow(song) }
+        itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
+            SongRow(song, isCurrent = song.id.toString() == playingId) { onClick(index) }
+        }
     }
 }
 
 @Composable
-private fun SongRow(song: Song) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+private fun SongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
         Text(
             song.title,
             style = MaterialTheme.typography.titleMedium,
+            color = if (isCurrent) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -131,6 +159,58 @@ private fun SongRow(song: Song) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun MiniPlayer(player: PlayerConnection) {
+    var position by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(player.isPlaying, player.currentMediaId) {
+        while (true) {
+            position = player.positionMs()
+            if (!player.isPlaying) break
+            delay(250)
+        }
+    }
+    val fraction =
+        if (player.durationMs > 0) (position.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f
+
+    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+        Column {
+            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+            Row(
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        player.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        player.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = { player.previous() }) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous")
+                }
+                IconButton(onClick = { player.toggle() }) {
+                    Icon(
+                        if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (player.isPlaying) "Pause" else "Play",
+                    )
+                }
+                IconButton(onClick = { player.next() }) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next")
+                }
+            }
+        }
     }
 }
 

@@ -1,0 +1,100 @@
+package com.lyrvo.app
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+
+/** Talks to PlaybackService and exposes its state to Compose. */
+class PlayerConnection(private val context: Context) {
+
+    private var controller: MediaController? = null
+    private var future: ListenableFuture<MediaController>? = null
+
+    var isPlaying by mutableStateOf(false)
+        private set
+    var currentMediaId by mutableStateOf<String?>(null)
+        private set
+    var title by mutableStateOf("")
+        private set
+    var artist by mutableStateOf("")
+        private set
+    var durationMs by mutableStateOf(0L)
+        private set
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = sync()
+        override fun onPlaybackStateChanged(playbackState: Int) = sync()
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = sync()
+    }
+
+    fun connect() {
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val f = MediaController.Builder(context, token).buildAsync()
+        future = f
+        f.addListener({
+            try {
+                controller = f.get().also { it.addListener(listener) }
+                sync()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    fun release() {
+        future?.let { MediaController.releaseFuture(it) }
+        controller = null
+        future = null
+    }
+
+    private fun sync() {
+        val c = controller ?: return
+        val item = c.currentMediaItem
+        currentMediaId = item?.mediaId
+        title = item?.mediaMetadata?.title?.toString().orEmpty()
+        artist = item?.mediaMetadata?.artist?.toString().orEmpty()
+        durationMs = c.duration.takeIf { it != C.TIME_UNSET } ?: 0L
+        isPlaying = c.isPlaying
+    }
+
+    fun playQueue(songs: List<Song>, startIndex: Int) {
+        val c = controller ?: return
+        c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
+        c.prepare()
+        c.play()
+    }
+
+    fun toggle() {
+        val c = controller ?: return
+        if (c.isPlaying) c.pause() else c.play()
+    }
+
+    fun next() { controller?.seekToNext() }
+    fun previous() { controller?.seekToPrevious() }
+    fun seekTo(ms: Long) { controller?.seekTo(ms) }
+    fun positionMs(): Long = controller?.currentPosition ?: 0L
+}
+
+private fun Song.toMediaItem(): MediaItem =
+    MediaItem.Builder()
+        .setMediaId(id.toString())
+        .setUri(uri)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title)
+                .setArtist(artist)
+                .setAlbumTitle(album)
+                .build()
+        )
+        .build()
