@@ -1,0 +1,316 @@
+package com.lyrvo.app.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.lyrvo.app.PlayerConnection
+import com.lyrvo.app.lyrics.LrclibProvider
+import com.lyrvo.app.lyrics.LyricLine
+import com.lyrvo.app.lyrics.Lyrics
+import com.lyrvo.app.lyrics.LyricsRepository
+import com.lyrvo.app.lyrics.LyricsResult
+import com.lyrvo.app.lyrics.TrackQuery
+import kotlinx.coroutines.delay
+
+@Composable
+fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val repo = remember {
+        LyricsRepository(context.applicationContext, listOf(LrclibProvider()))
+    }
+    val mediaId = player.currentMediaId
+    var retry by remember { mutableIntStateOf(0) }
+    var result by remember { mutableStateOf<LyricsResult?>(null) }
+
+    LaunchedEffect(mediaId, player.durationMs, retry) {
+        result = null
+        val id = mediaId ?: return@LaunchedEffect
+        if (player.durationMs <= 0) return@LaunchedEffect
+        val query = TrackQuery(
+            title = player.title,
+            artist = player.artist.takeIf { it != "Unknown artist" }.orEmpty(),
+            album = player.album,
+            durationSec = (player.durationMs / 1000).toInt(),
+        )
+        result = repo.load(id, query)
+    }
+
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.systemBarsPadding()) {
+            TopBar(player, onClose)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (val r = result) {
+                    null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    is LyricsResult.Found -> LyricsView(r.lyrics, player)
+                    LyricsResult.NotFound -> Message("No lyrics found for this song")
+                    LyricsResult.Error -> Message("Couldn't reach the lyrics server", "Retry") { retry++ }
+                }
+            }
+            Controls(player)
+        }
+    }
+}
+
+@Composable
+fun rememberPlaybackPosition(player: PlayerConnection): State<Long> {
+    val state = remember { mutableStateOf(player.positionMs()) }
+    LaunchedEffect(player.isPlaying, player.currentMediaId, player.seekTick) {
+        state.value = player.positionMs()
+        while (player.isPlaying) {
+            delay(100)
+            state.value = player.positionMs()
+        }
+    }
+    return state
+}
+
+@Composable
+private fun TopBar(player: PlayerConnection, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player")
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                player.title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                player.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Message(text: String, action: String? = null, onAction: () -> Unit = {}) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        if (action != null) {
+            Button(onClick = onAction, modifier = Modifier.padding(top = 16.dp)) { Text(action) }
+        }
+    }
+}
+
+@Composable
+private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
+    if (!lyrics.synced) {
+        PlainLyrics(lyrics)
+        return
+    }
+    val position by rememberPlaybackPosition(player)
+    val lines = lyrics.lines
+    // Position is only read inside derivedStateOf, so the screen recomposes
+    // when the current line changes, not on every position tick.
+    val currentIndex by remember(lines) { derivedStateOf { indexFor(lines, position) } }
+
+    val listState = rememberLazyListState()
+    var firstScroll by remember(lines) { mutableStateOf(true) }
+    LaunchedEffect(currentIndex) {
+        if (currentIndex < 0) return@LaunchedEffect
+        if (firstScroll) {
+            listState.scrollToItem(currentIndex)
+            firstScroll = false
+        } else {
+            listState.animateScrollToItem(currentIndex)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(
+                start = 24.dp,
+                end = 24.dp,
+                top = maxHeight * 0.3f,
+                bottom = maxHeight * 0.6f,
+            ),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(lines) { index, line ->
+                LyricLineRow(line, active = index == currentIndex) { player.seekTo(line.timeMs) }
+            }
+            item {
+                Text(
+                    "Lyrics from ${lyrics.source}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricLineRow(line: LyricLine, active: Boolean, onClick: () -> Unit) {
+    val color by animateColorAsState(
+        if (active) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+        label = "lyricColor",
+    )
+    Text(
+        text = line.text.ifBlank { "♪" },
+        style = MaterialTheme.typography.headlineSmall,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun PlainLyrics(lyrics: Lyrics) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
+    ) {
+        item {
+            Text(
+                "Unsynced lyrics",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
+        itemsIndexed(lyrics.lines) { _, line ->
+            Text(line.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 2.dp))
+        }
+        item {
+            Text(
+                "Lyrics from ${lyrics.source}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Controls(player: PlayerConnection) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        SeekBar(player)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { player.previous() }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
+            }
+            FilledIconButton(onClick = { player.toggle() }, modifier = Modifier.size(72.dp)) {
+                Icon(
+                    if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = if (player.isPlaying) "Pause" else "Play",
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+            IconButton(onClick = { player.next() }, modifier = Modifier.size(56.dp)) {
+                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeekBar(player: PlayerConnection) {
+    val position by rememberPlaybackPosition(player)
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val duration = player.durationMs.coerceAtLeast(1L)
+    val value = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f)
+
+    Slider(
+        value = value,
+        onValueChange = { dragging = it },
+        onValueChangeFinished = {
+            dragging?.let { player.seekTo((it * duration).toLong()) }
+            dragging = null
+        },
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(formatTime((dragging?.times(duration))?.toLong() ?: position), style = MaterialTheme.typography.bodySmall)
+        Text(formatTime(player.durationMs), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Index of the last line whose timestamp is <= pos, or -1 before the first line. */
+private fun indexFor(lines: List<LyricLine>, pos: Long): Int {
+    var lo = 0
+    var hi = lines.lastIndex
+    var ans = -1
+    while (lo <= hi) {
+        val mid = (lo + hi) ushr 1
+        if (lines[mid].timeMs <= pos) {
+            ans = mid
+            lo = mid + 1
+        } else {
+            hi = mid - 1
+        }
+    }
+    return ans
+}
+
+private fun formatTime(ms: Long): String {
+    val total = ms / 1000
+    return "%d:%02d".format(total / 60, total % 60)
+}

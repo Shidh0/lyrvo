@@ -54,7 +54,7 @@ private val AUDIO_PERMISSION =
     else Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
-fun LibraryScreen(player: PlayerConnection) {
+fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -91,7 +91,7 @@ fun LibraryScreen(player: PlayerConnection) {
                     }
                 }
             }
-            if (player.currentMediaId != null) MiniPlayer(player)
+            if (player.currentMediaId != null) MiniPlayer(player, onOpenPlayer)
         }
     }
 }
@@ -163,7 +163,7 @@ private fun SongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MiniPlayer(player: PlayerConnection) {
+private fun MiniPlayer(player: PlayerConnection, onOpen: () -> Unit) {
     var position by remember { mutableLongStateOf(0L) }
     LaunchedEffect(player.isPlaying, player.currentMediaId) {
         while (true) {
@@ -175,7 +175,7 @@ private fun MiniPlayer(player: PlayerConnection) {
     val fraction =
         if (player.durationMs > 0) (position.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f
 
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
         Column {
             LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             Row(

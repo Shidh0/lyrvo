@@ -31,6 +31,9 @@ class PlayerConnection(private val context: Context) {
     var durationMs by mutableStateOf(0L)
         private set
 
+    var album by mutableStateOf("")
+    var seekTick by mutableStateOf(0)
+
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = sync()
@@ -64,6 +67,7 @@ class PlayerConnection(private val context: Context) {
         currentMediaId = item?.mediaId
         title = item?.mediaMetadata?.title?.toString().orEmpty()
         artist = item?.mediaMetadata?.artist?.toString().orEmpty()
+        album = item?.mediaMetadata?.albumTitle?.toString().orEmpty()
         durationMs = c.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         isPlaying = c.isPlaying
     }
@@ -82,7 +86,7 @@ class PlayerConnection(private val context: Context) {
 
     fun next() { controller?.seekToNext() }
     fun previous() { controller?.seekToPrevious() }
-    fun seekTo(ms: Long) { controller?.seekTo(ms) }
+    fun seekTo(ms: Long) { controller?.seekTo(ms); seekTick++ }
     fun positionMs(): Long = controller?.currentPosition ?: 0L
 }
 
