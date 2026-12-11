@@ -1,5 +1,6 @@
 package com.lyrvo.app.lyrics
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -14,7 +15,28 @@ class LrclibProvider : LyricsProvider {
 
     override suspend fun fetch(query: TrackQuery): Lyrics? = withContext(Dispatchers.IO) {
         if (query.title.isBlank() || query.artist.isBlank()) return@withContext null
-        getExact(query) ?: search(query)
+        var error: Exception? = null
+        // A failed exact lookup must not stop the search, and a plain-only exact hit
+        // should still give a synced record from the search a chance.
+        val exact = try {
+            getExact(query)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            error = e
+            null
+        }
+        if (exact != null && exact.synced) return@withContext exact
+        val searched = try {
+            search(query)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            if (error == null) error = e
+            null
+        }
+        val best = if (searched != null && (exact == null || searched.synced)) searched else exact
+        val failure = error
+        if (best == null && failure != null) throw failure
+        best
     }
 
     private suspend fun getExact(q: TrackQuery): Lyrics? {
@@ -38,6 +60,9 @@ class LrclibProvider : LyricsProvider {
             .filter { o ->
                 q.durationSec <= 0 ||
                     abs(o.optDouble("duration", -100.0) - q.durationSec) <= 3.0
+            }
+            .sortedBy { o ->
+                if (q.durationSec <= 0) 0.0 else abs(o.optDouble("duration", 1e9) - q.durationSec)
             }
         for (o in candidates) toLyrics(o, requireSynced = true)?.let { return it }
         for (o in candidates) toLyrics(o)?.let { return it }
