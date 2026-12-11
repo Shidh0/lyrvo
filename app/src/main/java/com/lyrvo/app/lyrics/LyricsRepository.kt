@@ -3,14 +3,18 @@ package com.lyrvo.app.lyrics
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
 
 /**
- * For each active provider, tries your tags first, then cleaned versions of them.
- * Keeps the best result: word-synced > line-synced > plain, and stops early only at
- * word-synced. Every provider's answer is recorded so the UI can explain "not found".
+ * Asks every active provider at the same time, each with several cleaned versions of the tags
+ * (also in parallel), then keeps the best result: word-synced > line-synced > plain.
+ * Ties go to the provider listed first. Every provider's answer is recorded in the reports.
  */
 class LyricsRepository(
     context: Context,
@@ -24,45 +28,17 @@ class LyricsRepository(
                 return@withContext LyricsResult.Found(it, fromCache = true)
             }
 
-            val variants = MetadataCleaner.variants(query)
-            var best: Lyrics? = null
-            val reports = ArrayList<ProviderReport>()
+            val variants = QueryVariants.build(query)
+            val outcomes = coroutineScope {
+                registry.active().map { p -> async { queryProvider(p, variants) } }.awaitAll()
+            }
+            val reports = outcomes.map { it.report }
 
-            for (p in registry.active()) {
-                val start = System.currentTimeMillis()
-                try {
-                    var found: Lyrics? = null
-                    var matched = ""
-                    var tried = 0
-                    for (v in variants) {
-                        tried++
-                        val l = p.fetch(v.query)
-                        if (l != null) {
-                            found = l
-                            matched = v.label
-                            break
-                        }
-                    }
-                    val ms = System.currentTimeMillis() - start
-                    val hit = found
-                    if (hit == null) {
-                        val plural = if (tried == 1) "query" else "queries"
-                        reports += ProviderReport(p.name, Outcome.NOT_FOUND, "tried $tried $plural", ms)
-                    } else {
-                        val note = if (matched == variants.first().label) "" else "matched with: $matched"
-                        reports += ProviderReport(p.name, outcomeOf(hit), note, ms)
-                        val current = best
-                        if (current == null || rank(hit) > rank(current)) best = hit
-                        if (rank(hit) == 2) break
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val ms = System.currentTimeMillis() - start
-                    reports += ProviderReport(
-                        p.name, Outcome.ERROR, e.message ?: e.javaClass.simpleName, ms,
-                    )
-                }
+            var best: Lyrics? = null
+            for (o in outcomes) {
+                val l = o.lyrics ?: continue
+                val current = best
+                if (current == null || rank(l) > rank(current)) best = l
             }
 
             val found = best
@@ -76,6 +52,54 @@ class LyricsRepository(
                 else -> LyricsResult.NotFound(query, reports)
             }
         }
+
+    private class Attempt(val variant: Variant, val lyrics: Lyrics?, val error: Exception?)
+    private class ProviderOutcome(val lyrics: Lyrics?, val report: ProviderReport)
+
+    private suspend fun queryProvider(p: LyricsProvider, variants: List<Variant>): ProviderOutcome {
+        val start = System.currentTimeMillis()
+        val attempts = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+            coroutineScope {
+                variants.map { v ->
+                    async {
+                        try {
+                            Attempt(v, p.fetch(v.query), null)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Attempt(v, null, e)
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+        val ms = System.currentTimeMillis() - start
+
+        if (attempts == null) {
+            val note = "timed out after ${PROVIDER_TIMEOUT_MS / 1000} s"
+            return ProviderOutcome(null, ProviderReport(p.name, Outcome.ERROR, note, ms))
+        }
+
+        val hit = attempts.firstOrNull { it.lyrics != null }
+        val failed = attempts.filter { it.error != null }
+        if (hit != null) {
+            val lyrics = hit.lyrics!!
+            val notes = ArrayList<String>()
+            if (hit.variant !== variants.first()) notes += "matched with: ${hit.variant.label}"
+            if (failed.isNotEmpty()) notes += "${failed.size} of ${attempts.size} queries failed"
+            return ProviderOutcome(
+                lyrics,
+                ProviderReport(p.name, outcomeOf(lyrics), notes.joinToString(" · "), ms),
+            )
+        }
+        if (failed.isNotEmpty()) {
+            val e = failed.first().error!!
+            val note = e.message ?: e.javaClass.simpleName
+            return ProviderOutcome(null, ProviderReport(p.name, Outcome.ERROR, note, ms))
+        }
+        val tried = attempts.joinToString(" | ") { "${it.variant.query.title} / ${it.variant.query.artist}" }
+        return ProviderOutcome(null, ProviderReport(p.name, Outcome.NOT_FOUND, "tried: $tried", ms))
+    }
 
     fun clear(cacheKey: String) {
         file(cacheKey).delete()
@@ -135,5 +159,9 @@ class LyricsRepository(
         } catch (e: Exception) {
             // cache is best-effort
         }
+    }
+
+    private companion object {
+        const val PROVIDER_TIMEOUT_MS = 20_000L
     }
 }
