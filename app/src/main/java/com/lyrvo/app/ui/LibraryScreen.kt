@@ -3,6 +3,7 @@ package com.lyrvo.app.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -12,10 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -36,10 +44,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -74,10 +85,19 @@ fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit, onOpenSett
         }
     }
 
+    var search by rememberSaveable { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    BackHandler(enabled = search.isNotEmpty()) {
+        search = ""
+        focus.clearFocus()
+    }
+    val shown = remember(songs, search) { songs?.let { filterSongs(it, search) } }
+
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.systemBarsPadding()) {
+        Column(Modifier.systemBarsPadding().imePadding()) {
             val list = songs
             Header(count = list?.size, onSettings = onOpenSettings)
+            if (!list.isNullOrEmpty()) SearchBar(search, onChange = { search = it })
             Box(Modifier.weight(1f)) {
                 when {
                     !granted -> PermissionPrompt { launcher.launch(AUDIO_PERMISSION) }
@@ -87,8 +107,13 @@ fun LibraryScreen(player: PlayerConnection, onOpenPlayer: () -> Unit, onOpenSett
                     list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No songs found on this device")
                     }
-                    else -> SongList(list, player.currentMediaId) { index ->
-                        player.playQueue(list, index)
+                    shown.isNullOrEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No songs match your search")
+                    }
+                    else -> SongList(shown, player.currentMediaId) { index ->
+                        focus.clearFocus()
+                        // The queue stays the whole library, starting at the tapped song.
+                        player.playQueue(list, list.indexOf(shown[index]))
                     }
                 }
             }
@@ -116,6 +141,39 @@ private fun Header(count: Int?, onSettings: () -> Unit) {
         IconButton(onClick = onSettings) {
             Icon(Icons.Rounded.Settings, contentDescription = "Lyrics sources")
         }
+    }
+}
+
+@Composable
+private fun SearchBar(value: String, onChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = { Text("Search songs, artists, albums") },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        trailingIcon = {
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onChange("") }) {
+                    Icon(Icons.Rounded.Clear, contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+    )
+}
+
+/** Every typed word must appear somewhere in the title, artist or album. */
+private fun filterSongs(songs: List<Song>, search: String): List<Song> {
+    val words = search.trim().split(' ').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return songs
+    return songs.filter { song ->
+        val text = "${song.title} ${song.artist} ${song.album}"
+        words.all { text.contains(it, ignoreCase = true) }
     }
 }
 

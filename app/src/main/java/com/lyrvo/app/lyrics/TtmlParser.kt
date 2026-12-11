@@ -7,7 +7,9 @@ import java.io.StringReader
 /**
  * Tolerant TTML reader: every <p> becomes a line; timed <span>s inside it become words.
  * Whitespace text between spans marks a word boundary (stored as a trailing space).
- * Translation / romanization spans are skipped.
+ * Translations and romanizations are kept apart from the sung text. They are read from inline
+ * x-translation / x-roman spans, or from <translations> / <transliterations> blocks in the head
+ * that point at a line with for="L1". One language each (English preferred for translations).
  */
 object TtmlParser {
     private val WHITESPACE = Regex("\\s+")
@@ -29,12 +31,54 @@ object TtmlParser {
             var spanEnd = -1L
             val spanText = StringBuilder()
 
+            // Inline side text of the current line.
+            var skipRole = ""
+            val inlineTranslation = StringBuilder()
+            val inlineRoman = StringBuilder()
+            var haveTranslation = false
+            var haveRoman = false
+            var pKey: String? = null
+
+            // Side text from the head, by line key.
+            val headTranslations = HashMap<String, String>()
+            val headRomans = HashMap<String, String>()
+            var translationLang: String? = null
+            var romanLang: String? = null
+            var block = "" // "translation" or "transliteration" while inside one
+            var takeBlock = false
+            var textKey: String? = null
+            val sideText = StringBuilder()
+
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG) {
                     val tag = localName(parser.name)
-                    if (tag == "p") {
+                    if (tag == "translation" || tag == "transliteration") {
+                        block = tag
+                        val lang = attr(parser, "lang").orEmpty()
+                        takeBlock = if (tag == "translation") {
+                            val take = translationLang == null ||
+                                (lang.startsWith("en") && translationLang?.startsWith("en") != true)
+                            if (take) {
+                                translationLang = lang
+                                headTranslations.clear()
+                            }
+                            take
+                        } else {
+                            val take = romanLang == null
+                            if (take) romanLang = lang
+                            take
+                        }
+                    } else if (tag == "text" && block.isNotEmpty()) {
+                        textKey = attr(parser, "for")
+                        sideText.setLength(0)
+                    } else if (tag == "p") {
                         inP = true
+                        pKey = attr(parser, "key")
+                        inlineTranslation.setLength(0)
+                        inlineRoman.setLength(0)
+                        haveTranslation = false
+                        haveRoman = false
                         pBegin = parseTime(parser.getAttributeValue(null, "begin"))
                         pEnd = parseTime(parser.getAttributeValue(null, "end"))
                         pText.setLength(0)
@@ -42,8 +86,18 @@ object TtmlParser {
                         spanDepth = 0
                         skipDepth = 0
                     } else if (tag == "span" && inP) {
-                        if (skipDepth > 0 || isSkippedRole(parser)) {
+                        val role = attr(parser, "role")
+                        if (skipDepth > 0) {
                             skipDepth++
+                        } else if (role == "x-translation" || role == "x-roman") {
+                            skipDepth = 1
+                            // Only the line's own side text, once; not the background vocal's.
+                            skipRole = when {
+                                spanDepth > 0 -> ""
+                                role == "x-translation" && !haveTranslation -> role
+                                role == "x-roman" && !haveRoman -> role
+                                else -> ""
+                            }
                         } else {
                             if (spanDepth == 0) {
                                 spanBegin = parseTime(parser.getAttributeValue(null, "begin"))
@@ -56,7 +110,12 @@ object TtmlParser {
                         pText.append(' ')
                     }
                 } else if (event == XmlPullParser.TEXT) {
-                    if (inP && skipDepth == 0) {
+                    if (textKey != null) {
+                        sideText.append(parser.text)
+                    } else if (inP && skipDepth > 0) {
+                        if (skipRole == "x-translation") inlineTranslation.append(parser.text)
+                        if (skipRole == "x-roman") inlineRoman.append(parser.text)
+                    } else if (inP) {
                         val t = parser.text
                         pText.append(t)
                         if (spanDepth > 0) {
@@ -71,9 +130,24 @@ object TtmlParser {
                     }
                 } else if (event == XmlPullParser.END_TAG) {
                     val tag = localName(parser.name)
-                    if (tag == "span" && inP) {
+                    if (tag == "text" && textKey != null) {
+                        val value = WHITESPACE.replace(sideText.toString(), " ").trim()
+                        val key = textKey
+                        if (takeBlock && key != null && value.isNotEmpty()) {
+                            if (block == "translation") headTranslations[key] = value
+                            else headRomans[key] = value
+                        }
+                        textKey = null
+                    } else if (tag == "translation" || tag == "transliteration") {
+                        block = ""
+                    } else if (tag == "span" && inP) {
                         if (skipDepth > 0) {
                             skipDepth--
+                            if (skipDepth == 0) {
+                                if (skipRole == "x-translation") haveTranslation = true
+                                if (skipRole == "x-roman") haveRoman = true
+                                skipRole = ""
+                            }
                         } else if (spanDepth > 0) {
                             spanDepth--
                             if (spanDepth == 0 && spanBegin >= 0) {
@@ -85,7 +159,11 @@ object TtmlParser {
                         inP = false
                         val text = WHITESPACE.replace(pText.toString(), " ").trim()
                         val begin = if (pBegin >= 0) pBegin else (words.firstOrNull()?.startMs ?: -1L)
-                        if (begin >= 0) lines.add(LyricLine(begin, text, pEnd, tidyWords(words)))
+                        val translation = sideValue(inlineTranslation, headTranslations[pKey ?: ""], text)
+                        val roman = sideValue(inlineRoman, headRomans[pKey ?: ""], text)
+                        if (begin >= 0) {
+                            lines.add(LyricLine(begin, text, pEnd, tidyWords(words), translation, roman))
+                        }
                     }
                 }
                 event = parser.next()
@@ -106,14 +184,19 @@ object TtmlParser {
 
     private fun localName(n: String): String = n.substringAfter(':')
 
-    private fun isSkippedRole(p: XmlPullParser): Boolean {
+    /** Attribute by local name, whether or not it carries a namespace prefix. */
+    private fun attr(p: XmlPullParser, name: String): String? {
         for (i in 0 until p.attributeCount) {
-            if (localName(p.getAttributeName(i)) == "role") {
-                val v = p.getAttributeValue(i)
-                if (v == "x-translation" || v == "x-roman") return true
-            }
+            if (localName(p.getAttributeName(i)) == name) return p.getAttributeValue(i)
         }
-        return false
+        return null
+    }
+
+    /** Inline text wins over head text. Dropped when empty or identical to the sung line. */
+    private fun sideValue(inline: StringBuilder, head: String?, line: String): String? {
+        val own = WHITESPACE.replace(inline.toString(), " ").trim()
+        val value = own.ifEmpty { head.orEmpty() }
+        return value.takeIf { it.isNotEmpty() && !it.equals(line, ignoreCase = true) }
     }
 
     /** Handles "00:12.345", "12.345", "12.345s" and "1234ms". Returns -1 if unreadable. */

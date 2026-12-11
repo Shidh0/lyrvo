@@ -3,6 +3,7 @@ package com.lyrvo.app.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,16 +32,42 @@ import kotlin.math.abs
  * every other line is plain text.
  */
 @Composable
-fun LyricItem(line: LyricLine, active: Boolean, player: PlayerConnection, onClick: () -> Unit) {
-    if (active && line.words.isNotEmpty()) {
-        WordLine(line, player, onClick)
-    } else {
-        LineText(line, active, onClick)
+fun LyricItem(
+    line: LyricLine,
+    active: Boolean,
+    player: PlayerConnection,
+    showRoman: Boolean,
+    showTranslation: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+    ) {
+        if (active && line.words.isNotEmpty()) {
+            WordLine(line, player)
+        } else {
+            LineText(line, active)
+        }
+        if (showRoman) line.romanization?.let { SubLine(it, active) }
+        if (showTranslation) line.translation?.let { SubLine(it, active) }
     }
 }
 
 @Composable
-private fun LineText(line: LyricLine, active: Boolean, onClick: () -> Unit) {
+private fun SubLine(text: String, active: Boolean) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 0.85f else 0.4f),
+        modifier = Modifier.padding(top = 2.dp),
+    )
+}
+
+@Composable
+private fun LineText(line: LyricLine, active: Boolean) {
     val color by animateColorAsState(
         if (active) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
@@ -51,24 +78,16 @@ private fun LineText(line: LyricLine, active: Boolean, onClick: () -> Unit) {
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         color = color,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WordLine(line: LyricLine, player: PlayerConnection, onClick: () -> Unit) {
+private fun WordLine(line: LyricLine, player: PlayerConnection) {
     // Created only while this line is active, so the per-frame clock runs for one line at a time.
     val position = rememberFramePosition(player)
-    FlowRow(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-    ) {
+    FlowRow(Modifier.fillMaxWidth()) {
         line.words.forEachIndexed { i, word ->
             val end = when {
                 word.endMs > word.startMs -> word.endMs

@@ -1,5 +1,6 @@
 package com.lyrvo.app.ui
 
+import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,8 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,12 +69,29 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     val mediaId = player.currentMediaId
     var retry by remember { mutableIntStateOf(0) }
     var showInfo by remember { mutableStateOf(false) }
-    var showManual by remember { mutableStateOf(false) }
+    // The song manual search was opened for. Kept so a track change can't redirect the save.
+    var manual by remember { mutableStateOf<ManualTarget?>(null) }
+    // Lyrics the user picked by hand, with the id of the song they belong to.
+    var picked by remember { mutableStateOf<Pair<String, Lyrics>?>(null) }
+    val openManual: () -> Unit = {
+        val id = player.currentMediaId
+        if (id != null) {
+            val artist = MetadataCleaner.cleanArtist(
+                player.artist.takeIf { it != "Unknown artist" }.orEmpty(),
+            )
+            manual = ManualTarget(id, MetadataCleaner.cleanTitle(player.title, artist), artist)
+        }
+    }
     var result by remember { mutableStateOf<LyricsResult?>(null) }
 
     LaunchedEffect(mediaId, player.durationMs, retry) {
         result = null
         val id = mediaId ?: return@LaunchedEffect
+        picked?.takeIf { it.first == id }?.let {
+            result = LyricsResult.Found(it.second)
+            return@LaunchedEffect
+        }
+        picked = null
         if (player.durationMs <= 0) return@LaunchedEffect
         val query = TrackQuery(
             title = player.title,
@@ -79,7 +99,9 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
             album = player.album,
             durationSec = (player.durationMs / 1000).toInt(),
         )
-        result = repo.load(id, query)
+        val loaded = repo.load(id, query)
+        // A hand pick made while this was loading wins.
+        result = picked?.takeIf { it.first == id }?.let { LyricsResult.Found(it.second) } ?: loaded
     }
 
     Surface(Modifier.fillMaxSize()) {
@@ -89,34 +111,36 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
                 when (val r = result) {
                     null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     is LyricsResult.Found -> LyricsView(r.lyrics, player)
-                    is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { retry++ }, onSearch = { showManual = true })
-                    is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = { retry++ }, onSearch = { showManual = true })
+                    is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { picked = null; retry++ }, onSearch = openManual)
+                    is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = { picked = null; retry++ }, onSearch = openManual)
                 }
             }
             Controls(player)
             if (showInfo) LyricsInfoSheet(
                 result = result,
-                onRefresh = { mediaId?.let { repo.clear(it) }; retry++ },
-                onSearch = { showManual = true },
+                onRefresh = { mediaId?.let { repo.clear(it) }; picked = null; retry++ },
+                onSearch = openManual,
                 onDismiss = { showInfo = false },
             )
         }
-        if (showManual) {
-            val tagArtist = player.artist.takeIf { it != "Unknown artist" }.orEmpty()
+        manual?.let { target ->
             ManualSearchScreen(
-                initialTitle = MetadataCleaner.cleanTitle(player.title, MetadataCleaner.cleanArtist(tagArtist)),
-                initialArtist = MetadataCleaner.cleanArtist(tagArtist),
+                initialTitle = target.title,
+                initialArtist = target.artist,
                 onSearch = { t, a -> repo.searchManual(t, a) },
                 onUse = { lyrics, save ->
-                    if (save) mediaId?.let { repo.save(it, lyrics) }
-                    result = LyricsResult.Found(lyrics, emptyList(), fromCache = false)
-                    showManual = false
+                    if (save) repo.save(target.id, lyrics)
+                    picked = target.id to lyrics
+                    if (target.id == player.currentMediaId) result = LyricsResult.Found(lyrics)
+                    manual = null
                 },
-                onClose = { showManual = false },
+                onClose = { manual = null },
             )
         }
     }
 }
+
+private class ManualTarget(val id: String, val title: String, val artist: String)
 
 @Composable
 fun rememberPlaybackPosition(player: PlayerConnection): State<Long> {
@@ -172,6 +196,7 @@ private fun Message(text: String, action: String? = null, onAction: () -> Unit =
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
     if (!lyrics.synced) {
@@ -183,6 +208,13 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
     // Position is only read inside derivedStateOf, so the screen recomposes
     // when the current line changes, not on every position tick.
     val currentIndex by remember(lines) { derivedStateOf { indexFor(lines, position) } }
+
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("display", Context.MODE_PRIVATE) }
+    var showRoman by remember { mutableStateOf(prefs.getBoolean("roman", true)) }
+    var showTranslation by remember { mutableStateOf(prefs.getBoolean("translation", true)) }
+    val hasRoman = remember(lines) { lines.any { it.romanization != null } }
+    val hasTranslation = remember(lines) { lines.any { it.translation != null } }
 
     val listState = rememberLazyListState()
     var firstScroll by remember(lines) { mutableStateOf(true) }
@@ -196,27 +228,55 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(
-                start = 24.dp,
-                end = 24.dp,
-                top = maxHeight * 0.3f,
-                bottom = maxHeight * 0.6f,
-            ),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            itemsIndexed(lines) { index, line ->
-                LyricItem(line, active = index == currentIndex, player = player) { player.seekTo(line.timeMs) }
-            }
-            item {
-                Text(
-                    creditText(lyrics),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 24.dp),
+    Column(Modifier.fillMaxSize()) {
+        if (hasRoman || hasTranslation) {
+            Row(
+                Modifier.padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (hasRoman) FilterChip(
+                    selected = showRoman,
+                    onClick = { showRoman = !showRoman; prefs.edit().putBoolean("roman", showRoman).apply() },
+                    label = { Text("Romanization") },
                 )
+                if (hasTranslation) FilterChip(
+                    selected = showTranslation,
+                    onClick = {
+                        showTranslation = !showTranslation
+                        prefs.edit().putBoolean("translation", showTranslation).apply()
+                    },
+                    label = { Text("Translation") },
+                )
+            }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = maxHeight * 0.3f,
+                    bottom = maxHeight * 0.6f,
+                ),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                itemsIndexed(lines) { index, line ->
+                    LyricItem(
+                        line,
+                        active = index == currentIndex,
+                        player = player,
+                        showRoman = showRoman,
+                        showTranslation = showTranslation,
+                    ) { player.seekTo(line.timeMs) }
+                }
+                item {
+                    Text(
+                        creditText(lyrics),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                }
             }
         }
     }

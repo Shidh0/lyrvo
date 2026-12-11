@@ -223,7 +223,9 @@ private fun CandidateCard(lyrics: Lyrics, onUse: () -> Unit) {
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                "${lyrics.lines.size} lines",
+                "${lyrics.lines.size} lines" +
+                    (if (lyrics.lines.any { it.romanization != null }) " · romanization" else "") +
+                    (if (lyrics.lines.any { it.translation != null }) " · translation" else ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

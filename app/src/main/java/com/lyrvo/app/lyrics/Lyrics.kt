@@ -16,6 +16,8 @@ data class LyricLine(
     val text: String,
     val endMs: Long = -1L,
     val words: List<Word> = emptyList(),
+    val translation: String? = null,
+    val romanization: String? = null,
 )
 
 /** Who must be credited for a lyric. Unison requires linked credit for itself and the submitter. */
