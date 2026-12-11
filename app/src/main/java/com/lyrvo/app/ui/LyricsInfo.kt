@@ -68,7 +68,12 @@ fun PlayerTopBar(player: PlayerConnection, onClose: () -> Unit, onInfo: () -> Un
 /** Bottom sheet with where the lyrics came from, what each source answered, and actions. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LyricsInfoSheet(result: LyricsResult?, onRefresh: () -> Unit, onDismiss: () -> Unit) {
+fun LyricsInfoSheet(
+    result: LyricsResult?,
+    onRefresh: () -> Unit,
+    onSearch: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -138,6 +143,13 @@ fun LyricsInfoSheet(result: LyricsResult?, onRefresh: () -> Unit, onDismiss: () 
                     }) { Text(if (copied) "Copied" else "Copy lyrics") }
                 }
             }
+            OutlinedButton(
+                onClick = {
+                    onSearch()
+                    onDismiss()
+                },
+                modifier = Modifier.padding(top = 8.dp),
+            ) { Text("Search manually") }
         }
     }
 }

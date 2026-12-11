@@ -101,6 +101,22 @@ class LyricsRepository(
         return ProviderOutcome(null, ProviderReport(p.name, Outcome.NOT_FOUND, "tried: $tried", ms))
     }
 
+    /** Asks every active source with exactly the typed title and artist (no length check). */
+    suspend fun searchManual(title: String, artist: String): ManualResult =
+        withContext(Dispatchers.IO) {
+            val variants = listOf(Variant("typed by you", TrackQuery(title.trim(), artist.trim(), "", 0)))
+            val outcomes = coroutineScope {
+                registry.active().map { p -> async { queryProvider(p, variants) } }.awaitAll()
+            }
+            val found = outcomes.mapNotNull { it.lyrics }.sortedByDescending { rank(it) }
+            ManualResult(found, outcomes.map { it.report })
+        }
+
+    /** Keeps lyrics the user picked, so the song loads them first next time. */
+    fun save(cacheKey: String, lyrics: Lyrics) {
+        writeCache(cacheKey, lyrics, complete = true)
+    }
+
     fun clear(cacheKey: String) {
         file(cacheKey).delete()
     }

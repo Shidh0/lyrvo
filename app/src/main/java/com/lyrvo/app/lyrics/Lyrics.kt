@@ -64,3 +64,6 @@ sealed interface LyricsResult {
     data class NotFound(val query: TrackQuery, val reports: List<ProviderReport>) : LyricsResult
     data class Error(val query: TrackQuery, val reports: List<ProviderReport>) : LyricsResult
 }
+
+/** What a manual search found: one lyric per source that had something, plus every source's answer. */
+data class ManualResult(val candidates: List<Lyrics>, val reports: List<ProviderReport>)

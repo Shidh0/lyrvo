@@ -53,6 +53,7 @@ import com.lyrvo.app.lyrics.LyricLine
 import com.lyrvo.app.lyrics.Lyrics
 import com.lyrvo.app.lyrics.LyricsRepository
 import com.lyrvo.app.lyrics.LyricsResult
+import com.lyrvo.app.lyrics.MetadataCleaner
 import com.lyrvo.app.lyrics.TrackQuery
 import kotlinx.coroutines.delay
 
@@ -65,6 +66,7 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     val mediaId = player.currentMediaId
     var retry by remember { mutableIntStateOf(0) }
     var showInfo by remember { mutableStateOf(false) }
+    var showManual by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<LyricsResult?>(null) }
 
     LaunchedEffect(mediaId, player.durationMs, retry) {
@@ -87,12 +89,31 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
                 when (val r = result) {
                     null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     is LyricsResult.Found -> LyricsView(r.lyrics, player)
-                    is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false) { retry++ }
-                    is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true) { retry++ }
+                    is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { retry++ }, onSearch = { showManual = true })
+                    is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = { retry++ }, onSearch = { showManual = true })
                 }
             }
             Controls(player)
-            if (showInfo) LyricsInfoSheet(result = result, onRefresh = { mediaId?.let { repo.clear(it) }; retry++ }, onDismiss = { showInfo = false })
+            if (showInfo) LyricsInfoSheet(
+                result = result,
+                onRefresh = { mediaId?.let { repo.clear(it) }; retry++ },
+                onSearch = { showManual = true },
+                onDismiss = { showInfo = false },
+            )
+        }
+        if (showManual) {
+            val tagArtist = player.artist.takeIf { it != "Unknown artist" }.orEmpty()
+            ManualSearchScreen(
+                initialTitle = MetadataCleaner.cleanTitle(player.title, MetadataCleaner.cleanArtist(tagArtist)),
+                initialArtist = MetadataCleaner.cleanArtist(tagArtist),
+                onSearch = { t, a -> repo.searchManual(t, a) },
+                onUse = { lyrics, save ->
+                    if (save) mediaId?.let { repo.save(it, lyrics) }
+                    result = LyricsResult.Found(lyrics, emptyList(), fromCache = false)
+                    showManual = false
+                },
+                onClose = { showManual = false },
+            )
         }
     }
 }
