@@ -17,7 +17,7 @@ class LrclibProvider : LyricsProvider {
         getExact(query) ?: search(query)
     }
 
-    private fun getExact(q: TrackQuery): Lyrics? {
+    private suspend fun getExact(q: TrackQuery): Lyrics? {
         val params = buildList {
             add("track_name" to q.title)
             add("artist_name" to q.artist)
@@ -29,7 +29,7 @@ class LrclibProvider : LyricsProvider {
     }
 
     /** Fuzzy fallback. Only accepts results whose length is close to the local file's. */
-    private fun search(q: TrackQuery): Lyrics? {
+    private suspend fun search(q: TrackQuery): Lyrics? {
         val params = listOf("track_name" to q.title, "artist_name" to q.artist)
         val body = Http.get("$base/search?${Http.query(params)}") ?: return null
         val arr = JSONArray(body)

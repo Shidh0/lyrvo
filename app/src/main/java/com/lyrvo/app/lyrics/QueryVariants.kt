@@ -5,7 +5,6 @@ package com.lyrvo.app.lyrics
  * The album is never sent: when a file has no album tag Android fills in the folder name.
  */
 object QueryVariants {
-    private val DASH = Regex("""\s+[-–—―|｜]\s+""")
     private const val QUOTES = "\"'`“”„‘’‚「」『』«»"
     private const val MAX = 4
 
@@ -25,14 +24,6 @@ object QueryVariants {
         add("your tags", q.title, q.artist)
         add("cleaned tags", cleaned, artist)
 
-        // "Artist - Title" ripped from YouTube: try the part after the dash as the title
-        val parts = DASH.split(cleaned, 2)
-        if (parts.size == 2) {
-            val left = stripQuotes(MetadataCleaner.stripFeat(parts[0]))
-            val right = stripQuotes(MetadataCleaner.stripFeat(parts[1]))
-            add("title after dash", right, artist)
-            add("artist from title", right, MetadataCleaner.primaryArtist(left))
-        }
         add("without feat.", stripQuotes(MetadataCleaner.stripFeat(cleaned)), artist)
 
         val list = out.values.toList().take(MAX)
