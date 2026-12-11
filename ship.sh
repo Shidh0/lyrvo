@@ -15,6 +15,6 @@ while true; do
   sleep 15
 done
 rm -rf ~/lyrvo-apk
-gh run download "$ID" -n lyrvo-debug-apk -D ~/lyrvo-apk
+gh run download "$ID" -n lyrvo-release-apk -D ~/lyrvo-apk
 cp ~/lyrvo-apk/*.apk ~/storage/downloads/lyrvo.apk
 echo "Done: Downloads/lyrvo.apk"
