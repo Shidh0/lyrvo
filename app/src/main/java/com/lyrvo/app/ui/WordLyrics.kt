@@ -20,6 +20,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lyrvo.app.PlayerConnection
@@ -46,12 +47,23 @@ fun LyricItem(
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
     ) {
-        if (active && line.words.isNotEmpty()) {
-            WordLine(line, player)
+        // One frame clock per active line, shared by the lyrics and their romanization.
+        val position = if (active && (line.words.isNotEmpty() || line.romanWords.isNotEmpty())) {
+            rememberFramePosition(player)
+        } else null
+        val big = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+        if (position != null && line.words.isNotEmpty()) {
+            WordLine(line.words, big, position)
         } else {
             LineText(line, active)
         }
-        if (showRoman) line.romanization?.let { SubLine(it, active) }
+        if (showRoman) {
+            if (position != null && line.romanWords.isNotEmpty()) {
+                WordLine(line.romanWords, MaterialTheme.typography.bodyLarge, position)
+            } else {
+                line.romanization?.let { SubLine(it, active) }
+            }
+        }
         if (showTranslation) line.translation?.let { SubLine(it, active) }
     }
 }
@@ -84,24 +96,21 @@ private fun LineText(line: LyricLine, active: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WordLine(line: LyricLine, player: PlayerConnection) {
-    // Created only while this line is active, so the per-frame clock runs for one line at a time.
-    val position = rememberFramePosition(player)
+private fun WordLine(words: List<Word>, style: TextStyle, position: State<Long>) {
     FlowRow(Modifier.fillMaxWidth()) {
-        line.words.forEachIndexed { i, word ->
+        words.forEachIndexed { i, word ->
             val end = when {
                 word.endMs > word.startMs -> word.endMs
-                else -> line.words.getOrNull(i + 1)?.startMs ?: (word.startMs + 400)
+                else -> words.getOrNull(i + 1)?.startMs ?: (word.startMs + 400)
             }
-            TimedWord(word, end, position)
+            TimedWord(word, end, style, position)
         }
     }
 }
 
 /** Dim text with a bright copy on top, clipped to the part of the word already sung. */
 @Composable
-private fun TimedWord(word: Word, endMs: Long, position: State<Long>) {
-    val style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+private fun TimedWord(word: Word, endMs: Long, style: TextStyle, position: State<Long>) {
     val text = word.text.replace(' ', '\u00A0') // keep trailing spaces from collapsing
     val lit = MaterialTheme.colorScheme.primary
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)

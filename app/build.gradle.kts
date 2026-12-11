@@ -32,7 +32,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystorePath != null) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -40,6 +40,11 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    // The two Kuromoji jars both ship these files.
+    packaging {
+        resources.excludes += setOf("META-INF/CONTRIBUTORS.md", "META-INF/LICENSE.md", "META-INF/NOTICE.md")
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -58,4 +63,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
     implementation("androidx.compose.material:material-icons-extended")
+    // Offline Japanese dictionary for romanization (Apache 2.0).
+    implementation("com.atilika.kuromoji:kuromoji-ipadic:0.9.0")
 }

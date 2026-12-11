@@ -49,6 +49,11 @@ object TtmlParser {
             var textKey: String? = null
             val sideText = StringBuilder()
 
+            // Timed syllables of romanization, inline or from the head.
+            val inlineWords = TimedText()
+            val sideWords = TimedText()
+            val headRomanWords = HashMap<String, List<Word>>()
+
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
                 if (event == XmlPullParser.START_TAG) {
@@ -72,6 +77,9 @@ object TtmlParser {
                     } else if (tag == "text" && block.isNotEmpty()) {
                         textKey = attr(parser, "for")
                         sideText.setLength(0)
+                        sideWords.reset()
+                    } else if (tag == "span" && textKey != null) {
+                        sideWords.open(parseTime(attr(parser, "begin")), parseTime(attr(parser, "end")))
                     } else if (tag == "p") {
                         inP = true
                         pKey = attr(parser, "key")
@@ -79,6 +87,7 @@ object TtmlParser {
                         inlineRoman.setLength(0)
                         haveTranslation = false
                         haveRoman = false
+                        inlineWords.reset()
                         pBegin = parseTime(parser.getAttributeValue(null, "begin"))
                         pEnd = parseTime(parser.getAttributeValue(null, "end"))
                         pText.setLength(0)
@@ -89,6 +98,9 @@ object TtmlParser {
                         val role = attr(parser, "role")
                         if (skipDepth > 0) {
                             skipDepth++
+                            if (skipRole == "x-roman") {
+                                inlineWords.open(parseTime(attr(parser, "begin")), parseTime(attr(parser, "end")))
+                            }
                         } else if (role == "x-translation" || role == "x-roman") {
                             skipDepth = 1
                             // Only the line's own side text, once; not the background vocal's.
@@ -112,9 +124,13 @@ object TtmlParser {
                 } else if (event == XmlPullParser.TEXT) {
                     if (textKey != null) {
                         sideText.append(parser.text)
+                        sideWords.text(parser.text)
                     } else if (inP && skipDepth > 0) {
                         if (skipRole == "x-translation") inlineTranslation.append(parser.text)
-                        if (skipRole == "x-roman") inlineRoman.append(parser.text)
+                        if (skipRole == "x-roman") {
+                            inlineRoman.append(parser.text)
+                            inlineWords.text(parser.text)
+                        }
                     } else if (inP) {
                         val t = parser.text
                         pText.append(t)
@@ -130,12 +146,17 @@ object TtmlParser {
                     }
                 } else if (event == XmlPullParser.END_TAG) {
                     val tag = localName(parser.name)
-                    if (tag == "text" && textKey != null) {
+                    if (tag == "span" && textKey != null) {
+                        sideWords.close()
+                    } else if (tag == "text" && textKey != null) {
                         val value = WHITESPACE.replace(sideText.toString(), " ").trim()
                         val key = textKey
                         if (takeBlock && key != null && value.isNotEmpty()) {
                             if (block == "translation") headTranslations[key] = value
-                            else headRomans[key] = value
+                            else {
+                                headRomans[key] = value
+                                headRomanWords[key] = sideWords.words()
+                            }
                         }
                         textKey = null
                     } else if (tag == "translation" || tag == "transliteration") {
@@ -143,6 +164,7 @@ object TtmlParser {
                     } else if (tag == "span" && inP) {
                         if (skipDepth > 0) {
                             skipDepth--
+                            if (skipDepth > 0 && skipRole == "x-roman") inlineWords.close()
                             if (skipDepth == 0) {
                                 if (skipRole == "x-translation") haveTranslation = true
                                 if (skipRole == "x-roman") haveRoman = true
@@ -161,8 +183,15 @@ object TtmlParser {
                         val begin = if (pBegin >= 0) pBegin else (words.firstOrNull()?.startMs ?: -1L)
                         val translation = sideValue(inlineTranslation, headTranslations[pKey ?: ""], text)
                         val roman = sideValue(inlineRoman, headRomans[pKey ?: ""], text)
+                        val romanWords = when {
+                            roman == null -> emptyList()
+                            inlineRoman.isNotBlank() -> inlineWords.words()
+                            else -> headRomanWords[pKey ?: ""].orEmpty()
+                        }
                         if (begin >= 0) {
-                            lines.add(LyricLine(begin, text, pEnd, tidyWords(words), translation, roman))
+                            lines.add(
+                                LyricLine(begin, text, pEnd, tidyWords(words), translation, roman, romanWords),
+                            )
                         }
                     }
                 }
@@ -172,6 +201,43 @@ object TtmlParser {
             // malformed TTML: keep whatever was parsed
         }
         return lines.sortedBy { it.timeMs }
+    }
+
+    /** Collects the timed spans of a side text; a space between spans ends a word. */
+    private class TimedText {
+        private val out = ArrayList<Word>()
+        private val open = ArrayList<Pair<Long, Long>>()
+        private val buffer = StringBuilder()
+
+        fun reset() {
+            out.clear()
+            open.clear()
+            buffer.setLength(0)
+        }
+
+        fun open(begin: Long, end: Long) {
+            if (begin >= 0) buffer.setLength(0)
+            open.add(begin to end)
+        }
+
+        fun text(t: String) {
+            if (open.any { it.first >= 0 }) {
+                buffer.append(t)
+            } else if (out.isNotEmpty() && !t.contains('\n') && t.contains(' ')) {
+                val last = out.last()
+                if (!last.text.endsWith(" ")) out[out.lastIndex] = last.copy(text = last.text + " ")
+            }
+        }
+
+        fun close() {
+            val (begin, end) = (if (open.isEmpty()) null else open.removeAt(open.lastIndex)) ?: return
+            if (begin >= 0 && buffer.isNotBlank()) {
+                out.add(Word(begin, end, WHITESPACE.replace(buffer, " ")))
+                buffer.setLength(0)
+            }
+        }
+
+        fun words(): List<Word> = out.toList()
     }
 
     private fun tidyWords(words: List<Word>): List<Word> {

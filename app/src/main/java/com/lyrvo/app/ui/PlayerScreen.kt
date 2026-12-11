@@ -1,6 +1,5 @@
 package com.lyrvo.app.ui
 
-import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,8 +24,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -196,7 +193,6 @@ private fun Message(text: String, action: String? = null, onAction: () -> Unit =
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
     if (!lyrics.synced) {
@@ -209,12 +205,7 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
     // when the current line changes, not on every position tick.
     val currentIndex by remember(lines) { derivedStateOf { indexFor(lines, position) } }
 
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("display", Context.MODE_PRIVATE) }
-    var showRoman by remember { mutableStateOf(prefs.getBoolean("roman", true)) }
-    var showTranslation by remember { mutableStateOf(prefs.getBoolean("translation", true)) }
-    val hasRoman = remember(lines) { lines.any { it.romanization != null } }
-    val hasTranslation = remember(lines) { lines.any { it.translation != null } }
+    val extras = rememberLyricExtras(lyrics)
 
     val listState = rememberLazyListState()
     var firstScroll by remember(lines) { mutableStateOf(true) }
@@ -229,26 +220,7 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (hasRoman || hasTranslation) {
-            Row(
-                Modifier.padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (hasRoman) FilterChip(
-                    selected = showRoman,
-                    onClick = { showRoman = !showRoman; prefs.edit().putBoolean("roman", showRoman).apply() },
-                    label = { Text("Romanization") },
-                )
-                if (hasTranslation) FilterChip(
-                    selected = showTranslation,
-                    onClick = {
-                        showTranslation = !showTranslation
-                        prefs.edit().putBoolean("translation", showTranslation).apply()
-                    },
-                    label = { Text("Translation") },
-                )
-            }
-        }
+        extras.bar()
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -260,13 +232,13 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection) {
                 ),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(lines) { index, line ->
+                itemsIndexed(extras.lines) { index, line ->
                     LyricItem(
                         line,
                         active = index == currentIndex,
                         player = player,
-                        showRoman = showRoman,
-                        showTranslation = showTranslation,
+                        showRoman = extras.showRoman,
+                        showTranslation = extras.showTranslation,
                     ) { player.seekTo(line.timeMs) }
                 }
                 item {
@@ -303,6 +275,9 @@ private fun LyricLineRow(line: LyricLine, active: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun PlainLyrics(lyrics: Lyrics) {
+    val extras = rememberLyricExtras(lyrics)
+    Column(Modifier.fillMaxSize()) {
+    extras.bar()
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(24.dp),
@@ -315,8 +290,13 @@ private fun PlainLyrics(lyrics: Lyrics) {
                 modifier = Modifier.padding(bottom = 12.dp),
             )
         }
-        itemsIndexed(lyrics.lines) { _, line ->
-            Text(line.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 2.dp))
+        itemsIndexed(extras.lines) { _, line ->
+            Column(Modifier.padding(vertical = 2.dp)) {
+                Text(line.text, style = MaterialTheme.typography.bodyLarge)
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                if (extras.showRoman) line.romanization?.let { Text(it, color = muted) }
+                if (extras.showTranslation) line.translation?.let { Text(it, color = muted) }
+            }
         }
         item {
             Text(
@@ -326,6 +306,7 @@ private fun PlainLyrics(lyrics: Lyrics) {
                 modifier = Modifier.padding(top = 24.dp),
             )
         }
+    }
     }
 }
 
