@@ -83,6 +83,7 @@ fun LyricsInfoSheet(
     result: LyricsResult?,
     onRefresh: () -> Unit,
     onSearch: () -> Unit,
+    onExport: (wordLevel: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -161,6 +162,14 @@ fun LyricsInfoSheet(
                 },
                 modifier = Modifier.padding(top = 8.dp),
             ) { Text("Search manually") }
+            if (result is LyricsResult.Found && result.lyrics.synced) {
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { onExport(false); onDismiss() }) { Text("Export .lrc") }
+                    if (result.lyrics.hasWordTiming) {
+                        OutlinedButton(onClick = { onExport(true); onDismiss() }) { Text("Export word-by-word") }
+                    }
+                }
+            }
         }
     }
 }

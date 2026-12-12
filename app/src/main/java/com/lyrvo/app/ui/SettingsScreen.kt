@@ -1,5 +1,11 @@
 package com.lyrvo.app.ui
 
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
+import com.lyrvo.app.lyrics.LyricsRepository
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,6 +75,31 @@ fun SettingsScreen(onClose: () -> Unit) {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
     }
+
+    val lyricsRepo = remember { LyricsRepository(context.applicationContext, registry) }
+    var counts by remember { mutableStateOf(lyricsRepo.counts()) }
+    val (auto, manual) = counts
+    var confirmClear by remember { mutableStateOf(false) }
+    var keepManual by remember { mutableStateOf(true) }
+    if (confirmClear) AlertDialog(
+        onDismissRequest = { confirmClear = false },
+        title = { Text("Clear saved lyrics?") },
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = keepManual, onCheckedChange = { keepManual = it })
+                Text("Keep lyrics I picked with manual search")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val n = lyricsRepo.clearAll(keepManual)
+                counts = lyricsRepo.counts()
+                confirmClear = false
+                Toast.makeText(context, "Cleared $n saved lyrics", Toast.LENGTH_SHORT).show()
+            }) { Text("Clear") }
+        },
+        dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+    )
 
     fun move(index: Int, delta: Int) {
         val target = index + delta
@@ -215,6 +246,21 @@ fun SettingsScreen(onClose: () -> Unit) {
                 }
 
                 // ---- About
+                item(key = "h-saved") { SectionTitle("Saved lyrics") }
+                item(key = "saved") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Text(
+                            "On this phone: $auto found automatically, $manual picked by hand.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            "Lyrics you saved by hand in older versions count as automatic.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(onClick = { confirmClear = true }) { Text("Clear saved lyrics") }
+                    }
+                }
                 item(key = "h-about") { SectionTitle("About") }
                 item(key = "about") { AboutBlock(version) }
             }

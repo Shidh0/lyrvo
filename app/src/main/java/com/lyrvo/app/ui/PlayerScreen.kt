@@ -1,5 +1,9 @@
 package com.lyrvo.app.ui
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.lyrvo.app.lyrics.LrcExport
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +88,21 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     var result by remember { mutableStateOf<LyricsResult?>(null) }
     var showTiming by remember { mutableStateOf(false) }
     // Per-song lyrics timing; positive shows the lyrics earlier.
+    var pendingExport by remember { mutableStateOf<String?>(null) }
+    val saver = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val text = pendingExport
+        pendingExport = null
+        if (uri != null && text != null) {
+            val ok = try {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) } != null
+            } catch (e: Exception) {
+                false
+            }
+            Toast.makeText(context, if (ok) "Lyrics exported" else "Export failed", Toast.LENGTH_SHORT).show()
+        }
+    }
     var offsetMs by remember(mediaId) { mutableIntStateOf(OffsetStore.get(context, mediaId)) }
     val changeOffset: (Int) -> Unit = { wanted ->
         val id = player.currentMediaId
@@ -137,6 +156,15 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
                 result = result,
                 onRefresh = { mediaId?.let { repo.clear(it) }; picked = null; retry++ },
                 onSearch = openManual,
+                onExport = { word ->
+                    (result as? LyricsResult.Found)?.let { found ->
+                        pendingExport = LrcExport.build(
+                            player.title, player.artist.takeIf { it != "Unknown artist" }.orEmpty(),
+                            found.lyrics.lines.shifted(-offsetMs.toLong()), word, found.lyrics.source,
+                        )
+                        saver.launch("${player.title} - ${player.artist}".replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".lrc")
+                    }
+                },
                 onDismiss = { showInfo = false },
             )
         }

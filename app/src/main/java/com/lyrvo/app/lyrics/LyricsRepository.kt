@@ -159,7 +159,29 @@ class LyricsRepository(
 
     /** Keeps lyrics the user picked, so the song loads them first next time. */
     fun save(cacheKey: String, lyrics: Lyrics) {
-        writeCache(cacheKey, lyrics, complete = true)
+        writeCache(cacheKey, lyrics, complete = true, manual = true)
+    }
+
+    /** Saved copies: (found automatically, picked by hand). */
+    fun counts(): Pair<Int, Int> {
+        val manual = dir.listFiles().orEmpty().count { isManual(it) }
+        return (dir.listFiles().orEmpty().size - manual) to manual
+    }
+
+    /** Deletes saved lyrics; hand-picked ones stay when [keepManual]. Returns how many went. */
+    fun clearAll(keepManual: Boolean): Int {
+        var n = 0
+        for (f in dir.listFiles().orEmpty()) {
+            if (keepManual && isManual(f)) continue
+            if (f.delete()) n++
+        }
+        return n
+    }
+
+    private fun isManual(f: File): Boolean = try {
+        JSONObject(f.readText()).optBoolean("manual", false)
+    } catch (e: Exception) {
+        false
     }
 
     fun clear(cacheKey: String) {
@@ -205,11 +227,12 @@ class LyricsRepository(
         null
     }
 
-    private fun writeCache(key: String, l: Lyrics, complete: Boolean) {
+    private fun writeCache(key: String, l: Lyrics, complete: Boolean, manual: Boolean = false) {
         try {
             val a = l.attribution
             val o = JSONObject()
                 .put("v", if (complete) 2 else 1)
+                .put("manual", manual)
                 .put("raw", l.raw)
                 .put("format", l.format.name)
                 .put("source", a.sourceName)
