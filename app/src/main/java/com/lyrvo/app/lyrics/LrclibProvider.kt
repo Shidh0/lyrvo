@@ -104,6 +104,13 @@ class LrclibProvider : LyricsProvider {
             val text = "♪ Instrumental ♪"
             return Lyrics(listOf(LyricLine(0L, text)), LyricsFormat.PLAIN, text, attribution)
         }
+        // Word timing: LRCLIB's lyricsfile is richer than its line-synced copy.
+        if (o.optBoolean("hasWordSync", false)) {
+            o.strOrNull("lyricsfile")
+                ?.let { buildLyrics(it, LyricsFormat.LYRICSFILE, attribution) }
+                ?.takeIf { it.hasWordTiming }
+                ?.let { return it }
+        }
         val synced = o.strOrNull("syncedLyrics")
             ?.takeIf { it.isNotBlank() }
             ?.let { buildLyrics(it, LyricsFormat.LRC, attribution) }
