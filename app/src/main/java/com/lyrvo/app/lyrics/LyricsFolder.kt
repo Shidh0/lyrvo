@@ -11,14 +11,52 @@ object LyricsFolder {
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("lyrvo_folder", Context.MODE_PRIVATE)
 
     fun tree(c: Context): Uri? = prefs(c).getString("tree", null)?.let(Uri::parse)
-    fun setTree(c: Context, uri: Uri) = prefs(c).edit().putString("tree", uri.toString()).apply()
+    fun setTree(c: Context, uri: Uri) = prefs(c).edit().putString("tree", uri.toString()).remove("root").apply()
+
+    /** The document the files live in: the chosen folder, or a subfolder made inside it. */
+    private fun rootId(c: Context, tree: Uri): String =
+        prefs(c).getString("root", null) ?: DocumentsContract.getTreeDocumentId(tree)
+
+    /** Uses (and creates if missing) a folder called [name] inside the chosen folder. */
+    fun useSubfolder(c: Context, name: String): Boolean {
+        val tree = tree(c) ?: return false
+        return try {
+            val parentId = DocumentsContract.getTreeDocumentId(tree)
+            if (parentId.substringAfterLast('/').equals(name, ignoreCase = true)) return true
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
+            val columns = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+            )
+            var found: String? = null
+            c.contentResolver.query(children, columns, null, null, null)?.use {
+                while (it.moveToNext()) {
+                    if (it.getString(1).equals(name, ignoreCase = true) &&
+                        it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR
+                    ) found = it.getString(0)
+                }
+            }
+            if (found == null) {
+                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
+                val made = DocumentsContract.createDocument(
+                    c.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name,
+                ) ?: return false
+                found = DocumentsContract.getDocumentId(made)
+            }
+            prefs(c).edit().putString("root", found).apply()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     fun fileName(title: String, artist: String): String =
         "$title - $artist".replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".lrc"
 
     private fun list(c: Context, tree: Uri): Map<String, Uri> {
         val out = HashMap<String, Uri>()
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId(c, tree))
         val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
         c.contentResolver.query(children, columns, null, null, null)?.use {
             while (it.moveToNext()) {
@@ -34,7 +72,7 @@ object LyricsFolder {
     fun setImportOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("import_on", on).apply()
 
     /** Where the folder picker opens first: Music/lyrics. */
-    val DEFAULT_START: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music/lyrics")
+    val DEFAULT_START: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music")
 
     fun lrcCopies(c: Context) = prefs(c).getBoolean("lrc_copies", true)
     fun setLrcCopies(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lrc_copies", on).apply()
@@ -76,7 +114,7 @@ object LyricsFolder {
     fun exportAll(c: Context, repo: LyricsRepository, songs: List<Song>): Int {
         val tree = tree(c) ?: return 0
         val existing = list(c, tree)
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, rootId(c, tree))
         fun write(name: String, text: String) {
             val target = existing[name.lowercase()]
                 ?: DocumentsContract.createDocument(c.contentResolver, parent, "application/octet-stream", name)

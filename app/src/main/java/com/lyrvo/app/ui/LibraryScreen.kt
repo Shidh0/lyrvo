@@ -74,6 +74,7 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
+    FirstRunPrompts()
     var granted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, AUDIO_PERMISSION) ==

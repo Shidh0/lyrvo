@@ -109,6 +109,18 @@ fun SettingsScreen(onClose: () -> Unit) {
             folderLabel = uri.lastPathSegment ?: "Folder chosen"
         }
     }
+    val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            LyricsFolder.setTree(context, uri)
+            val ok = LyricsFolder.useSubfolder(context, "lyrics")
+            folderLabel = (uri.lastPathSegment ?: "Folder") + if (ok) "/lyrics" else ""
+            if (!ok) Toast.makeText(context, "Could not create a lyrics folder here", Toast.LENGTH_LONG).show()
+        }
+    }
     var confirmClear by remember { mutableStateOf(false) }
     var keepManual by remember { mutableStateOf(true) }
     if (confirmClear) AlertDialog(
@@ -327,7 +339,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(folderLabel, style = MaterialTheme.typography.bodyMedium)
-                        Text("Suggested folder: Music/lyrics (create it in the picker, then tap Use this folder).", style = MaterialTheme.typography.bodySmall)
+                        Text("Use Music/lyrics: pick your Music folder once and tap Use this folder. Lyrvo creates the lyrics folder inside it.", style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Check this folder for lyrics before going online", Modifier.weight(1f))
                             Switch(checked = importOn, onCheckedChange = { importOn = it; LyricsFolder.setImportOn(context, it) })
@@ -337,7 +349,8 @@ fun SettingsScreen(onClose: () -> Unit) {
                             Switch(checked = lrcCopies, onCheckedChange = { lrcCopies = it; LyricsFolder.setLrcCopies(context, it) })
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { pickFolder.launch(LyricsFolder.DEFAULT_START) }) { Text("Choose folder") }
+                            OutlinedButton(onClick = { pickMusic.launch(LyricsFolder.DEFAULT_START) }) { Text("Use Music/lyrics") }
+                            OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Other folder") }
                             OutlinedButton(enabled = !exporting && LyricsFolder.tree(context) != null, onClick = {
                                 exporting = true
                                 scope.launch {
