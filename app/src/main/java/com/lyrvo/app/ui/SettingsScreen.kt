@@ -97,7 +97,7 @@ fun SettingsScreen(onClose: () -> Unit) {
     }
     var exporting by remember { mutableStateOf(false) }
     var folderLabel by remember {
-        mutableStateOf(LyricsFolder.tree(context)?.lastPathSegment ?: "No folder chosen")
+        mutableStateOf(LyricsFolder.label(context))
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -106,7 +106,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
             LyricsFolder.setTree(context, uri)
-            folderLabel = uri.lastPathSegment ?: "Folder chosen"
+            folderLabel = LyricsFolder.label(context)
         }
     }
     val pickMusic = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -117,7 +117,7 @@ fun SettingsScreen(onClose: () -> Unit) {
             )
             LyricsFolder.setTree(context, uri)
             val ok = LyricsFolder.useSubfolder(context, "lyrics")
-            folderLabel = (uri.lastPathSegment ?: "Folder") + if (ok) "/lyrics" else ""
+            folderLabel = LyricsFolder.label(context)
             if (!ok) Toast.makeText(context, "Could not create a lyrics folder here", Toast.LENGTH_LONG).show()
         }
     }
@@ -334,7 +334,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                 item(key = "folder") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
-                            "Export saves a lossless backup of every song with saved lyrics (original data, credits and your timing offset), " +
+                            "Export saves a lossless backup of every song with saved lyrics (original data, credits and your timing offset). " +
                                 "A song without saved lyrics is filled from this folder before going online.",
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -351,6 +351,9 @@ fun SettingsScreen(onClose: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { pickMusic.launch(LyricsFolder.DEFAULT_START) }) { Text("Use Music/lyrics") }
                             OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Other folder") }
+                        }
+                        // On its own line: three buttons do not fit side by side on a phone.
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(enabled = !exporting && LyricsFolder.tree(context) != null, onClick = {
                                 exporting = true
                                 scope.launch {

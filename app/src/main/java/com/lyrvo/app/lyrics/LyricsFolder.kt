@@ -17,6 +17,10 @@ object LyricsFolder {
     private fun rootId(c: Context, tree: Uri): String =
         prefs(c).getString("root", null) ?: DocumentsContract.getTreeDocumentId(tree)
 
+    /** A readable name of the folder in use, such as Music/lyrics. */
+    fun label(c: Context): String =
+        tree(c)?.let { rootId(c, it).removePrefix("primary:") } ?: "No folder chosen"
+
     /** Uses (and creates if missing) a folder called [name] inside the chosen folder. */
     fun useSubfolder(c: Context, name: String): Boolean {
         val tree = tree(c) ?: return false
