@@ -12,8 +12,8 @@ android {
         applicationId = "com.lyrvo.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     val keystorePath = System.getenv("KEYSTORE_PATH")
@@ -43,7 +43,8 @@ android {
 
     // The two Kuromoji jars both ship these files.
     packaging {
-        resources.excludes += setOf("META-INF/CONTRIBUTORS.md", "META-INF/LICENSE.md", "META-INF/NOTICE.md")
+        // The Japanese dictionary is downloaded by the user, not bundled.
+        resources.excludes += setOf("com/atilika/kuromoji/ipadic/*.bin", "META-INF/CONTRIBUTORS.md", "META-INF/LICENSE.md", "META-INF/NOTICE.md")
     }
 
     compileOptions {

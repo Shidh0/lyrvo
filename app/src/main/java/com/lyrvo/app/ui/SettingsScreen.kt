@@ -1,5 +1,6 @@
 package com.lyrvo.app.ui
 
+import com.lyrvo.app.lyrics.DictionaryPack
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,6 +89,12 @@ fun SettingsScreen(onClose: () -> Unit) {
     val (auto, manual) = counts
     val scope = rememberCoroutineScope()
     var lrcCopies by remember { mutableStateOf(LyricsFolder.lrcCopies(context)) }
+    var importOn by remember { mutableStateOf(LyricsFolder.importOn(context)) }
+    var jaInstalled by remember { mutableStateOf(DictionaryPack.installed(context)) }
+    var jaBusy by remember { mutableStateOf(false) }
+    var jaStatus by remember {
+        mutableStateOf(if (jaInstalled) "Installed (${DictionaryPack.sizeMb(context)} MB)" else "Not downloaded")
+    }
     var exporting by remember { mutableStateOf(false) }
     var folderLabel by remember {
         mutableStateOf(LyricsFolder.tree(context)?.lastPathSegment ?: "No folder chosen")
@@ -284,6 +291,33 @@ fun SettingsScreen(onClose: () -> Unit) {
                         OutlinedButton(onClick = { confirmClear = true }) { Text("Clear saved lyrics") }
                     }
                 }
+                item(key = "h-ja") { SectionTitle("Japanese romanization") }
+                item(key = "ja") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Text(
+                            "Needs a one-time dictionary download (about 15 MB, from Maven Central, checked with its SHA-1). " +
+                                "Skip it if you don't listen to Japanese songs.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(jaStatus, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(enabled = !jaBusy, onClick = {
+                            if (jaInstalled) {
+                                DictionaryPack.delete(context); jaInstalled = false; jaStatus = "Not downloaded"
+                            } else {
+                                jaBusy = true; jaStatus = "Downloading…"
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { DictionaryPack.download(context) }
+                                        jaInstalled = true; jaStatus = "Installed (${DictionaryPack.sizeMb(context)} MB)"
+                                    } catch (e: Exception) {
+                                        jaStatus = "Failed: ${e.message}"
+                                    }
+                                    jaBusy = false
+                                }
+                            }
+                        }) { Text(if (jaInstalled) "Delete dictionary" else "Download dictionary") }
+                    }
+                }
                 item(key = "h-folder") { SectionTitle("Lyrics folder (backup)") }
                 item(key = "folder") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -293,12 +327,17 @@ fun SettingsScreen(onClose: () -> Unit) {
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(folderLabel, style = MaterialTheme.typography.bodyMedium)
+                        Text("Suggested folder: Music/lyrics (create it in the picker, then tap Use this folder).", style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Check this folder for lyrics before going online", Modifier.weight(1f))
+                            Switch(checked = importOn, onCheckedChange = { importOn = it; LyricsFolder.setImportOn(context, it) })
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Also write .lrc copies for other players", Modifier.weight(1f))
                             Switch(checked = lrcCopies, onCheckedChange = { lrcCopies = it; LyricsFolder.setLrcCopies(context, it) })
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Choose folder") }
+                            OutlinedButton(onClick = { pickFolder.launch(LyricsFolder.DEFAULT_START) }) { Text("Choose folder") }
                             OutlinedButton(enabled = !exporting && LyricsFolder.tree(context) != null, onClick = {
                                 exporting = true
                                 scope.launch {

@@ -48,6 +48,7 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
 
     var romanized by remember(lyrics) { mutableStateOf(lyrics.lines) }
     LaunchedEffect(lyrics) {
+        PhoneRomanizer.init(context.applicationContext)
         romanized = withContext(Dispatchers.Default) { PhoneRomanizer.fill(lyrics.lines) }
     }
 

@@ -30,6 +30,12 @@ object LyricsFolder {
 
     fun backupName(title: String, artist: String) = fileName(title, artist).removeSuffix(".lrc") + ".lyrvo.json"
 
+    fun importOn(c: Context) = prefs(c).getBoolean("import_on", true)
+    fun setImportOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("import_on", on).apply()
+
+    /** Where the folder picker opens first: Music/lyrics. */
+    val DEFAULT_START: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Music/lyrics")
+
     fun lrcCopies(c: Context) = prefs(c).getBoolean("lrc_copies", true)
     fun setLrcCopies(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lrc_copies", on).apply()
 
@@ -41,6 +47,7 @@ object LyricsFolder {
 
     /** The exact saved entry and offset from a Lyrvo backup file, or null. Never throws. */
     fun findBackup(c: Context, title: String, artist: String): Pair<String, Int>? = try {
+        if (!importOn(c)) return null
         val o = JSONObject(readFile(c, backupName(title, artist.takeIf { it != "Unknown artist" }.orEmpty())) ?: return null)
         o.getJSONObject("entry").toString() to o.optInt("offsetMs", 0)
     } catch (e: Exception) {
@@ -49,6 +56,7 @@ object LyricsFolder {
 
     /** Lyrics from an exported .lrc file for this song, or null. Never throws. */
     fun find(c: Context, title: String, artist: String): Lyrics? = try {
+        if (!importOn(c)) return null
         val raw = readFile(c, fileName(title, artist.takeIf { it != "Unknown artist" }.orEmpty())) ?: return null
         val source = Regex("""\[by:Lyrics from (.+?), exported with Lyrvo]""").find(raw)?.groupValues?.get(1)
         val format = if (EnhancedLrcParser.hasWordTags(raw)) LyricsFormat.ENHANCED_LRC else LyricsFormat.LRC
