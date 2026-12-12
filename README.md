@@ -3,7 +3,7 @@
 An Android music player for the songs on your phone, with synced lyrics from several online sources.
 Lyrics scroll in time with the music and highlight word by word when a source provides that timing.
 
-Made by [Shidh0](https://github.com/Shidh0). Early development (version 0.1.0).
+Made by [Shidh0](https://github.com/Shidh0). Early development.
 
 ## Features
 
