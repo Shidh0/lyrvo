@@ -49,6 +49,7 @@ import com.lyrvo.app.lyrics.LyricLine
 import com.lyrvo.app.lyrics.Word
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.animateFloat
 
 /** How small lines that are not being sung are drawn (the Better Lyrics theme uses 0.58). */
 private const val INACTIVE_SCALE = 0.62f
