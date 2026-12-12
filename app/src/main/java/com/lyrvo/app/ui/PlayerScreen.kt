@@ -1,5 +1,7 @@
 package com.lyrvo.app.ui
 
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.withStarted
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,7 +88,7 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
         }
     }
     var result by remember { mutableStateOf<LyricsResult?>(null) }
-    var showTiming by remember { mutableStateOf(false) }
+    var showTiming by remember(mediaId) { mutableStateOf(false) }
     // Per-song lyrics timing; positive shows the lyrics earlier.
     var pendingExport by remember { mutableStateOf<String?>(null) }
     val saver = rememberLauncherForActivityResult(
@@ -128,6 +130,8 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
             album = player.album,
             durationSec = (player.durationMs / 1000).toInt(),
         )
+        // Wait while the app is in the background (for example when the song changes on its own).
+        (context as? LifecycleOwner)?.lifecycle?.withStarted { }
         val loaded = repo.load(id, query)
         // A hand pick made while this was loading wins.
         result = picked?.takeIf { it.first == id }?.let { LyricsResult.Found(it.second) } ?: loaded

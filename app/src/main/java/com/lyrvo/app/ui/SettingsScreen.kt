@@ -1,5 +1,6 @@
 package com.lyrvo.app.ui
 
+import com.lyrvo.app.lyrics.BulkFetch
 import com.lyrvo.app.lyrics.DictionaryPack
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -121,6 +123,20 @@ fun SettingsScreen(onClose: () -> Unit) {
             if (!ok) Toast.makeText(context, "Could not create a lyrics folder here", Toast.LENGTH_LONG).show()
         }
     }
+    var showMissing by remember { mutableStateOf(false) }
+    if (showMissing) AlertDialog(
+        onDismissRequest = { showMissing = false },
+        title = { Text("Not found") },
+        text = {
+            Column {
+                Text("No source had these. Open each song and use Search manually.", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(top = 8.dp)) {
+                    items(BulkFetch.progress?.notFound.orEmpty()) { Text(it, Modifier.padding(vertical = 2.dp)) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showMissing = false }) { Text("Close") }},
+    )
     var confirmClear by remember { mutableStateOf(false) }
     var keepManual by remember { mutableStateOf(true) }
     if (confirmClear) AlertDialog(
@@ -301,6 +317,32 @@ fun SettingsScreen(onClose: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         OutlinedButton(onClick = { confirmClear = true }) { Text("Clear saved lyrics") }
+                        val bulk = BulkFetch.progress
+                        OutlinedButton(
+                            enabled = bulk?.running != true,
+                            onClick = {
+                                scope.launch {
+                                    val songs = withContext(Dispatchers.IO) {
+                                        SongRepository.loadSongs(context).filter { it.folder !in LibraryPrefs.hidden }
+                                    }
+                                    BulkFetch.start(lyricsRepo, songs)
+                                }
+                            },
+                        ) { Text("Download lyrics for all songs without any") }
+                        if (bulk != null) {
+                            Text(
+                                (if (bulk.running) "Working… " else "Finished. ") +
+                                    "${bulk.done} of ${bulk.total} checked, ${bulk.found} found, " +
+                                    "${bulk.notFound.size} not found, ${bulk.failed} could not be checked.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (bulk.running) OutlinedButton(onClick = { BulkFetch.cancel() }) { Text("Stop") }
+                                if (bulk.notFound.isNotEmpty()) {
+                                    OutlinedButton(onClick = { showMissing = true }) { Text("Show songs not found") }
+                                }
+                            }
+                        }
                     }
                 }
                 item(key = "h-ja") { SectionTitle("Japanese romanization") }

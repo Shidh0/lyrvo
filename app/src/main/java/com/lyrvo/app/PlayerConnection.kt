@@ -31,6 +31,12 @@ class PlayerConnection(private val context: Context) {
     var durationMs by mutableStateOf(0L)
         private set
 
+    /** True once the playback service has answered. */
+    var connected by mutableStateOf(false)
+        private set
+
+    private val last = context.getSharedPreferences("last_played", Context.MODE_PRIVATE)
+
     var album by mutableStateOf("")
     var seekTick by mutableStateOf(0)
 
@@ -48,6 +54,7 @@ class PlayerConnection(private val context: Context) {
         f.addListener({
             try {
                 controller = f.get().also { it.addListener(listener) }
+                connected = true
                 sync()
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -56,6 +63,7 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun release() {
+        saveLast(force = true)
         future?.let { MediaController.releaseFuture(it) }
         controller = null
         future = null
@@ -70,6 +78,27 @@ class PlayerConnection(private val context: Context) {
         album = item?.mediaMetadata?.albumTitle?.toString().orEmpty()
         durationMs = c.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         isPlaying = c.isPlaying
+        saveLast(force = false)
+    }
+
+    /** Remembers the song and position, whenever playback is paused or the song changes. */
+    private fun saveLast(force: Boolean) {
+        val c = controller ?: return
+        val id = c.currentMediaItem?.mediaId ?: return
+        if (!force && c.isPlaying) return
+        last.edit().putString("id", id).putLong("pos", c.currentPosition).apply()
+    }
+
+    /** After a fresh start with nothing queued, puts the last song back, paused. */
+    fun restoreLast(songs: List<Song>) {
+        val c = controller ?: return
+        if (c.mediaItemCount > 0) return
+        val id = last.getString("id", null) ?: return
+        val index = songs.indexOfFirst { it.id.toString() == id }
+        if (index < 0) return
+        c.setMediaItems(songs.map { it.toMediaItem() }, index, last.getLong("pos", 0L))
+        c.prepare()
+        c.pause()
     }
 
     fun playQueue(songs: List<Song>, startIndex: Int) {
