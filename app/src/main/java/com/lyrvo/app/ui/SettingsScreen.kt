@@ -323,7 +323,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                             onClick = {
                                 scope.launch {
                                     val songs = withContext(Dispatchers.IO) {
-                                        SongRepository.loadSongs(context).filter { it.folder !in LibraryPrefs.hidden }
+                                        SongRepository.loadSongs(context).filter { it.folder !in LibraryPrefs.hiddenFolders(context) }
                                     }
                                     BulkFetch.start(lyricsRepo, songs)
                                 }
