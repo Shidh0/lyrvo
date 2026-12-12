@@ -119,7 +119,7 @@ private fun label(o: Outcome): String = when (o) {
 private fun hint(q: TrackQuery, reports: List<ProviderReport>, error: Boolean): String = when {
     reports.isEmpty() -> "All lyric sources are turned off."
     q.artist.isBlank() ->
-        "This file has no artist tag, so sources can't search for it. Adding the artist tag usually fixes this."
+        "This file has no artist tag, so only a title-only lookup was possible (it needs the song length to match). Adding the artist tag usually fixes this."
     error && reports.all { it.outcome == Outcome.ERROR } ->
         "Every source failed. Check your connection, then try again."
     error -> "Some sources failed and the others had nothing. Try again in a moment."

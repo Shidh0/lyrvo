@@ -46,19 +46,26 @@ class LyricsRepository(
                 return@withContext LyricsResult.Found(it)
             }
 
+            val providers = registry.active()
             val variants = QueryVariants.build(query)
-            val outcomes = coroutineScope {
-                registry.active().map { p -> async { queryProvider(p, variants) } }.awaitAll()
-            }
-            val reports = outcomes.map { it.report }
+            var outcomes = runAll(providers, variants)
+            var best = bestOf(outcomes)
 
-            var best: Lyrics? = null
-            for (o in outcomes) {
-                val l = o.lyrics ?: continue
-                val current = best
-                if (current == null || rank(l) > rank(current)) best = l
+            // Nothing found and nothing failed: try spelling variants and a title-only lookup together.
+            var titleReports = emptyList<ProviderReport>()
+            if (best == null && outcomes.none { it.report.outcome == Outcome.ERROR }) {
+                val extra = QueryVariants.extra(query, variants)
+                val (second, title) = coroutineScope {
+                    val a = async { if (extra.isEmpty()) null else runAll(providers, extra, labelAlways = true) }
+                    val b = async { titleLookup(providers, query) }
+                    a.await() to b.await()
+                }
+                if (second != null) outcomes = outcomes.zip(second) { x, y -> merge(x, y) }
+                best = bestOf(outcomes) ?: title.lyrics
+                titleReports = title.reports
             }
 
+            val reports = outcomes.map { it.report } + titleReports
             val found = best
             val sawError = reports.any { it.outcome == Outcome.ERROR }
             when {
@@ -67,27 +74,81 @@ class LyricsRepository(
                     LyricsResult.Found(found, reports)
                 }
                 sawError -> LyricsResult.Error(query, reports)
-                else -> titleOnlyFallback(cacheKey, query, reports)
+                else -> LyricsResult.NotFound(query, reports)
             }
         }
 
-    /** Last try when everything failed: ask without the artist (the duration still has to fit). */
-    private suspend fun titleOnlyFallback(cacheKey: String, query: TrackQuery, reports: List<ProviderReport>): LyricsResult {
-        val artist = MetadataCleaner.cleanArtist(query.artist)
-        val title = MetadataCleaner.cleanTitle(query.title, artist)
-        if (query.artist.isBlank() || title.isBlank()) return LyricsResult.NotFound(query, reports)
-        val variant = listOf(Variant("title only", TrackQuery(title, "", "", query.durationSec)))
-        val outcomes = coroutineScope { registry.active().map { p -> async { queryProvider(p, variant) } }.awaitAll() }
-        val hit = outcomes.mapNotNull { it.lyrics }.maxByOrNull { rank(it) }
-        if (hit == null) return LyricsResult.NotFound(query, reports)
-        writeCache(cacheKey, hit, complete = true)
-        return LyricsResult.Found(hit, reports + outcomes.map { it.report })
+    private suspend fun runAll(
+        providers: List<LyricsProvider>,
+        variants: List<Variant>,
+        labelAlways: Boolean = false,
+    ): List<ProviderOutcome> = coroutineScope {
+        providers.map { p -> async { queryProvider(p, variants, labelAlways) } }.awaitAll()
+    }
+
+    /** The best result of all sources: word-synced > line-synced > plain; ties go to the source listed first. */
+    private fun bestOf(outcomes: List<ProviderOutcome>): Lyrics? {
+        var best: Lyrics? = null
+        for (o in outcomes) {
+            val l = o.lyrics ?: continue
+            val current = best
+            if (current == null || rank(l) > rank(current)) best = l
+        }
+        return best
+    }
+
+    /** Joins a source's first and second round into one report. */
+    private fun merge(a: ProviderOutcome, b: ProviderOutcome): ProviderOutcome {
+        if (b.lyrics != null || b.report.outcome == Outcome.ERROR) {
+            return ProviderOutcome(b.lyrics, b.report.copy(ms = a.report.ms + b.report.ms))
+        }
+        val first = a.report.detail.removePrefix("tried: ")
+        val second = b.report.detail.removePrefix("tried: ")
+        val detail = "tried: " + listOf(first, second).filter { it.isNotBlank() }.joinToString(" | ")
+        return ProviderOutcome(null, a.report.copy(detail = detail, ms = a.report.ms + b.report.ms))
+    }
+
+    private class TitleOnly(val lyrics: Lyrics?, val reports: List<ProviderReport>)
+
+    /**
+     * Last resort: ask by title alone (needs the song length). It is also the only way to find a song
+     * with no artist tag. Sources only answer when the title, the length and (if tagged) the artist fit.
+     */
+    private suspend fun titleLookup(providers: List<LyricsProvider>, query: TrackQuery): TitleOnly {
+        val title = QueryVariants.titleOnly(query)
+        if (title.isBlank() || query.durationSec <= 0) return TitleOnly(null, emptyList())
+        val results = coroutineScope {
+            providers.filter { it.searchesByTitle }.map { p ->
+                async {
+                    val name = "${p.name} (title only)"
+                    val start = System.currentTimeMillis()
+                    try {
+                        val l = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                            p.fetchByTitle(title, query.artist, query.durationSec)
+                        }
+                        val ms = System.currentTimeMillis() - start
+                        if (l == null) null to ProviderReport(name, Outcome.NOT_FOUND, "", ms)
+                        else l to ProviderReport(name, outcomeOf(l), l.match.orEmpty(), ms)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val ms = System.currentTimeMillis() - start
+                        null to ProviderReport(name, Outcome.ERROR, e.message ?: e.javaClass.simpleName, ms)
+                    }
+                }
+            }.awaitAll()
+        }
+        return TitleOnly(results.mapNotNull { it.first }.maxByOrNull { rank(it) }, results.map { it.second })
     }
 
     private class Attempt(val variant: Variant, val lyrics: Lyrics?, val error: Exception?)
     private class ProviderOutcome(val lyrics: Lyrics?, val report: ProviderReport)
 
-    private suspend fun queryProvider(p: LyricsProvider, variants: List<Variant>): ProviderOutcome {
+    private suspend fun queryProvider(
+        p: LyricsProvider,
+        variants: List<Variant>,
+        labelAlways: Boolean = false,
+    ): ProviderOutcome {
         val start = System.currentTimeMillis()
         val attempts = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
             coroutineScope {
@@ -116,7 +177,7 @@ class LyricsRepository(
         if (hit != null) {
             val lyrics = hit.lyrics!!
             val notes = ArrayList<String>()
-            if (hit.variant !== variants.first()) notes += "matched with: ${hit.variant.label}"
+            if (labelAlways || hit.variant !== variants.first()) notes += "matched with: ${hit.variant.label}"
             if (failed.isNotEmpty()) notes += "${failed.size} of ${attempts.size} queries failed"
             return ProviderOutcome(
                 lyrics,

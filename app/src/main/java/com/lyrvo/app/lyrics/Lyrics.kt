@@ -53,6 +53,12 @@ interface LyricsProvider {
 
     /** Manual search with only a title. Several tracks may match, so this returns a list. */
     suspend fun searchTitle(title: String): List<Lyrics> = emptyList()
+
+    /**
+     * Automatic title-only lookup for songs whose normal lookups found nothing, or that have no artist tag.
+     * It must not guess: return null unless the title, the length and (when given) the artist all fit.
+     */
+    suspend fun fetchByTitle(title: String, artistHint: String, durationSec: Int): Lyrics? = null
 }
 
 enum class Outcome { WORD, LINE, PLAIN, NOT_FOUND, ERROR }

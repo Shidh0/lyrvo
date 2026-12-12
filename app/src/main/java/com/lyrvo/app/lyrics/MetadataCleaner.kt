@@ -39,10 +39,19 @@ object MetadataCleaner {
         """\s*[（(\[]?\s*\b(?:feat|ft|featuring)\b\.?\s+[^）)\]]*[）)\]]?""",
         RegexOption.IGNORE_CASE,
     )
+    // "AC/DC" stays in one piece: "&", "/" and "x" only separate artists when spaces surround them.
     private val ARTIST_SPLIT = Regex(
-        """\s*(?:,|;|&|/|×|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b)\s*""",
+        """\s*(?:[,;、×]|\s[&/x]\s|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b)\s*""",
         RegexOption.IGNORE_CASE,
     )
+
+    // "Song - Remastered 2011", "Song - Single Version": only used by the fallback tries.
+    private val VERSION_SUFFIX = Regex(
+        """\s+[-–—]\s+(?:(?:\d{4}\s+)?(?:digital\s+)?remaster(?:ed)?(?:\s+\d{4})?(?:\s+version)?|(?:single|album|radio|mono|stereo|original|extended)\s+(?:version|edit|mix)|mono|stereo|explicit|bonus\s+track)\s*\z""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val NAME_TOKEN = Regex("""[\p{L}\p{N}]+""")
+    private val STOP_WORDS = setOf("the", "and", "feat", "ft", "of")
     private val WS = Regex("\\s+")
 
     fun cleanTitle(title: String, artist: String = ""): String {
@@ -77,6 +86,32 @@ object MetadataCleaner {
         ARTIST_SPLIT.split(artist).map { it.trim() }.filter { it.isNotBlank() }
 
     fun primaryArtist(artist: String): String = splitArtists(artist).firstOrNull() ?: artist.trim()
+
+    /** True when the tag lists more than one artist. */
+    fun hasSeveralArtists(artist: String): Boolean = splitArtists(artist).size > 1
+
+    /** Spelling differences that should not matter: fullwidth letters, curly quotes, odd dashes, spacing. */
+    fun normalize(s: String): String {
+        val straight = s.replace('’', '\'').replace('‘', '\'').replace('`', '\'').replace('´', '\'')
+            .replace('“', '"').replace('”', '"')
+            .replace('–', '-').replace('—', '-').replace('―', '-')
+        val nfkc = java.text.Normalizer.normalize(straight, java.text.Normalizer.Form.NFKC)
+        return WS.replace(nfkc, " ").trim()
+    }
+
+    /** "Song - Remastered 2011" or "Song - Single Version" becomes "Song". */
+    fun stripVersionSuffix(title: String): String = VERSION_SUFFIX.replace(title, "").trim()
+
+    /** A loose key: two titles with the same key count as the same song title. */
+    fun titleKey(title: String): String =
+        normalize(stripVersionSuffix(stripFeat(cleanTitle(title)))).lowercase()
+
+    private fun nameTokens(s: String): Set<String> =
+        NAME_TOKEN.findAll(normalize(s).lowercase()).map { it.value }
+            .filter { it.length > 1 && it !in STOP_WORDS }.toSet()
+
+    /** True when two artist names share at least one real word ("Hatsune Miku, Teto" and "Hatsune Miku"). */
+    fun sameArtist(a: String, b: String): Boolean = nameTokens(a).intersect(nameTokens(b)).isNotEmpty()
 
     /** "Artist - Song" in the title tag becomes "Song". */
     private fun stripArtistPrefix(title: String, artist: String): String {

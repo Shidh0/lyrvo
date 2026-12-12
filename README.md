@@ -12,6 +12,7 @@ Made by [Shidh0](https://github.com/Shidh0). Early development.
 - Gets lyrics from **LRCLIB** and **Unison (Better Lyrics)**, asking all enabled sources at once and keeping the best result
   (word by word first, then line by line, then plain text)
 - Word-by-word highlighting where a source has word timing
+- Careful matching of your tags: cleans messy titles, and when nothing is found tries other spellings, the first of several artists and a title-only lookup (which also finds songs with no artist tag)
 - Romanization: shown when the source has it, otherwise created on the phone
   (Japanese with an offline dictionary, plus Korean, Cyrillic and other scripts)
 - Translation: shown when the source has it, otherwise optional Google Translate (asks first, sends the lyric text to Google)

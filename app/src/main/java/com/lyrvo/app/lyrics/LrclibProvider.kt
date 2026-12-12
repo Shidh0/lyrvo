@@ -82,19 +82,43 @@ class LrclibProvider : LyricsProvider {
     /** Fuzzy fallback. Only accepts results whose length is close to the local file's. */
     private suspend fun search(q: TrackQuery): Lyrics? {
         val params = listOf("track_name" to q.title, "artist_name" to q.artist)
+        return pickFromSearch(params, q.durationSec) { true }?.first
+    }
+
+    /**
+     * Title-only lookup. Accepts a result only when its title is the same (loosely compared), its length fits,
+     * and, if the file has an artist tag, its artist shares a word with it. Needs the song length.
+     */
+    override suspend fun fetchByTitle(title: String, artistHint: String, durationSec: Int): Lyrics? =
+        withContext(Dispatchers.IO) {
+            if (title.isBlank() || durationSec <= 0) return@withContext null
+            val key = MetadataCleaner.titleKey(title)
+            val hit = pickFromSearch(listOf("track_name" to title), durationSec) { o ->
+                MetadataCleaner.titleKey(o.strOrNull("trackName").orEmpty()) == key &&
+                    (artistHint.isBlank() ||
+                        MetadataCleaner.sameArtist(artistHint, o.strOrNull("artistName").orEmpty()))
+            } ?: return@withContext null
+            hit.first.copy(match = matchLabel(hit.second))
+        }
+
+    /** Runs /api/search and picks the closest-length result that [accept] allows, synced ones first. */
+    private suspend fun pickFromSearch(
+        params: List<Pair<String, String>>,
+        durationSec: Int,
+        accept: (JSONObject) -> Boolean,
+    ): Pair<Lyrics, JSONObject>? {
         val body = Http.get("$base/search?${Http.query(params)}") ?: return null
         val arr = JSONArray(body)
         val candidates = (0 until arr.length())
             .map { arr.getJSONObject(it) }
             .filter { o ->
-                q.durationSec <= 0 ||
-                    abs(o.optDouble("duration", -100.0) - q.durationSec) <= 3.0
+                (durationSec <= 0 || abs(o.optDouble("duration", -100.0) - durationSec) <= 3.0) && accept(o)
             }
             .sortedBy { o ->
-                if (q.durationSec <= 0) 0.0 else abs(o.optDouble("duration", 1e9) - q.durationSec)
+                if (durationSec <= 0) 0.0 else abs(o.optDouble("duration", 1e9) - durationSec)
             }
-        for (o in candidates) toLyrics(o, requireSynced = true)?.let { return it }
-        for (o in candidates) toLyrics(o)?.let { return it }
+        for (o in candidates) toLyrics(o, requireSynced = true)?.let { return it to o }
+        for (o in candidates) toLyrics(o)?.let { return it to o }
         return null
     }
 
