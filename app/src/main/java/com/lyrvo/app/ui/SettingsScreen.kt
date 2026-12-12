@@ -87,6 +87,7 @@ fun SettingsScreen(onClose: () -> Unit) {
     var counts by remember { mutableStateOf(lyricsRepo.counts()) }
     val (auto, manual) = counts
     val scope = rememberCoroutineScope()
+    var lrcCopies by remember { mutableStateOf(LyricsFolder.lrcCopies(context)) }
     var exporting by remember { mutableStateOf(false) }
     var folderLabel by remember {
         mutableStateOf(LyricsFolder.tree(context)?.lastPathSegment ?: "No folder chosen")
@@ -287,11 +288,15 @@ fun SettingsScreen(onClose: () -> Unit) {
                 item(key = "folder") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
-                            "Export saves every song's synced lyrics as a .lrc file, with your timing offsets included. " +
+                            "Export saves a lossless backup of every song with saved lyrics (original data, credits and your timing offset), " +
                                 "A song without saved lyrics is filled from this folder before going online.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(folderLabel, style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Also write .lrc copies for other players", Modifier.weight(1f))
+                            Switch(checked = lrcCopies, onCheckedChange = { lrcCopies = it; LyricsFolder.setLrcCopies(context, it) })
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Choose folder") }
                             OutlinedButton(enabled = !exporting && LyricsFolder.tree(context) != null, onClick = {

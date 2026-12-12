@@ -28,7 +28,13 @@ class LyricsRepository(
             readCache(cacheKey)?.let {
                 return@withContext LyricsResult.Found(it, fromCache = true)
             }
-            // A file from the user's lyrics folder beats going online.
+            // A lossless backup from the user's lyrics folder, then a plain .lrc, beat going online.
+            LyricsFolder.findBackup(app, query.title, query.artist)?.let { (entry, offset) ->
+                if (restore(cacheKey, entry)) {
+                    OffsetStore.set(app, cacheKey, offset)
+                    readCache(cacheKey)?.let { return@withContext LyricsResult.Found(it, fromCache = true) }
+                }
+            }
             LyricsFolder.find(app, query.title, query.artist)?.let {
                 save(cacheKey, it)
                 OffsetStore.set(app, cacheKey, 0) // exported files already include the offset
@@ -192,6 +198,25 @@ class LyricsRepository(
     }
 
     fun peek(cacheKey: String): Lyrics? = readCache(cacheKey)
+
+    /** The saved entry exactly as stored, for lossless backup. */
+    fun entryJson(cacheKey: String): String? = try {
+        file(cacheKey).takeIf { it.exists() }?.readText()
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Puts a backed-up entry back. Returns false (and writes nothing) if it cannot be read. */
+    fun restore(cacheKey: String, entry: String): Boolean = try {
+        val f = file(cacheKey)
+        val old = if (f.exists()) f.readText() else null
+        f.writeText(entry)
+        val ok = readCache(cacheKey) != null
+        if (!ok) { if (old != null) f.writeText(old) else f.delete() }
+        ok
+    } catch (e: Exception) {
+        false
+    }
 
     fun clear(cacheKey: String) {
         file(cacheKey).delete()

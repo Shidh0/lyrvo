@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import com.lyrvo.app.Song
+import org.json.JSONObject
 
 /** A folder the user picked for bulk export. Songs without saved lyrics are filled from it. */
 object LyricsFolder {
@@ -27,12 +28,28 @@ object LyricsFolder {
         return out
     }
 
-    /** Lyrics from an exported file for this song, or null. Never throws. */
-    fun find(c: Context, title: String, artist: String): Lyrics? = try {
+    fun backupName(title: String, artist: String) = fileName(title, artist).removeSuffix(".lrc") + ".lyrvo.json"
+
+    fun lrcCopies(c: Context) = prefs(c).getBoolean("lrc_copies", true)
+    fun setLrcCopies(c: Context, on: Boolean) = prefs(c).edit().putBoolean("lrc_copies", on).apply()
+
+    private fun readFile(c: Context, name: String): String? {
         val tree = tree(c) ?: return null
-        val uri = list(c, tree)[fileName(title, artist.takeIf { it != "Unknown artist" }.orEmpty()).lowercase()]
-            ?: return null
-        val raw = c.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return null
+        val uri = list(c, tree)[name.lowercase()] ?: return null
+        return c.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+    }
+
+    /** The exact saved entry and offset from a Lyrvo backup file, or null. Never throws. */
+    fun findBackup(c: Context, title: String, artist: String): Pair<String, Int>? = try {
+        val o = JSONObject(readFile(c, backupName(title, artist.takeIf { it != "Unknown artist" }.orEmpty())) ?: return null)
+        o.getJSONObject("entry").toString() to o.optInt("offsetMs", 0)
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Lyrics from an exported .lrc file for this song, or null. Never throws. */
+    fun find(c: Context, title: String, artist: String): Lyrics? = try {
+        val raw = readFile(c, fileName(title, artist.takeIf { it != "Unknown artist" }.orEmpty())) ?: return null
         val source = Regex("""\[by:Lyrics from (.+?), exported with Lyrvo]""").find(raw)?.groupValues?.get(1)
         val format = if (EnhancedLrcParser.hasWordTags(raw)) LyricsFormat.ENHANCED_LRC else LyricsFormat.LRC
         buildLyrics(raw, format, Attribution(source ?: "Imported file", null))
@@ -40,24 +57,35 @@ object LyricsFolder {
         null
     }
 
-    /** Writes one .lrc per song that has synced saved lyrics. Returns how many were written. */
+    /**
+     * Writes a lossless backup (.lyrvo.json: the saved entry exactly as stored, plus the offset) for every
+     * song with saved lyrics, and optionally an .lrc copy for other players. Returns the number of songs.
+     */
     fun exportAll(c: Context, repo: LyricsRepository, songs: List<Song>): Int {
         val tree = tree(c) ?: return 0
         val existing = list(c, tree)
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        fun write(name: String, text: String) {
+            val target = existing[name.lowercase()]
+                ?: DocumentsContract.createDocument(c.contentResolver, parent, "application/octet-stream", name)
+                ?: return
+            c.contentResolver.openOutputStream(target, "wt")?.use { it.write(text.toByteArray()) }
+        }
         var n = 0
         for (song in songs) {
             val key = song.id.toString()
-            val lyrics = repo.peek(key)?.takeIf { it.synced } ?: continue
+            val entry = repo.entryJson(key) ?: continue
             val artist = song.artist.takeIf { it != "Unknown artist" }.orEmpty()
-            val lines = lyrics.lines.shifted(-OffsetStore.get(c, key).toLong())
-            val text = LrcExport.build(song.title, artist, lines, lyrics.hasWordTiming, lyrics.source)
-            val name = fileName(song.title, artist)
+            val offset = OffsetStore.get(c, key)
             try {
-                val target = existing[name.lowercase()]
-                    ?: DocumentsContract.createDocument(c.contentResolver, parent, "application/octet-stream", name)
-                    ?: continue
-                c.contentResolver.openOutputStream(target, "wt")?.use { it.write(text.toByteArray()) }
+                val backup = JSONObject().put("lyrvo", 1).put("title", song.title).put("artist", artist)
+                    .put("offsetMs", offset).put("entry", JSONObject(entry))
+                write(backupName(song.title, artist), backup.toString())
+                val lyrics = repo.peek(key)
+                if (lrcCopies(c) && lyrics != null && lyrics.synced) {
+                    val lines = lyrics.lines.shifted(-offset.toLong())
+                    write(fileName(song.title, artist), LrcExport.build(song.title, artist, lines, lyrics.hasWordTiming, lyrics.source))
+                }
                 n++
             } catch (e: Exception) {
                 // skip this song
