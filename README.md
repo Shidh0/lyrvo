@@ -1,0 +1,72 @@
+# Lyrvo
+
+An Android music player for the songs on your phone, with synced lyrics from several online sources.
+Lyrics scroll in time with the music and highlight word by word when a source provides that timing.
+
+Made by [Shidh0](https://github.com/Shidh0). Early development (version 0.1.0).
+
+## Features
+
+- Plays local music files, with background playback, notification and lock-screen controls
+- Searches the library by title, artist or album, and lets you hide or show folders
+- Gets lyrics from **LRCLIB** and **Unison (Better Lyrics)**, asking all enabled sources at once and keeping the best result
+  (word by word first, then line by line, then plain text)
+- Word-by-word highlighting where a source has word timing
+- Romanization: shown when the source has it, otherwise created on the phone
+  (Japanese with an offline dictionary, plus Korean, Cyrillic and other scripts)
+- Translation: shown when the source has it, otherwise optional Google Translate (asks first, sends the lyric text to Google)
+- Manual search by title, with the artist optional (LRCLIB only without an artist), and a choice to save the result for next time
+- Per-song timing offset
+- Lyrics sources screen: turn each source on or off and set their order
+- Info sheet for each song: source, sync level, what each source answered, and credit to the lyric authors
+- Saved lyrics on the phone, with a button to clear them (keeping your manual picks if you want)
+- Export lyrics as `.lrc`, with your timing offset included
+
+## Lyric sources and credit
+
+| Source | What it gives |
+|---|---|
+| [LRCLIB](https://lrclib.net) | Plain, line-synced and word-synced lyrics |
+| [Unison](https://unison.betterlyrics.org) | Community lyrics, including word-by-word |
+
+Every lyric shows where it came from. Unison lyrics also credit the person who submitted them, as Unison requires.
+Lyrvo does not include any lyrics itself.
+
+## Privacy
+
+- Lyrvo has no account and no analytics.
+- To find lyrics it sends the song title, artist and length to the enabled sources.
+- If you turn on machine translation, the lyric text is sent to Google Translate.
+- Saved lyrics, timing offsets and settings stay on your phone.
+
+## Install
+
+Builds are made by GitHub Actions. Open the **Actions** tab, pick the latest successful run and download the
+`lyrvo-release-apk` file. Android may ask you to allow installing apps from your browser or file manager.
+Needs Android 8.0 (API 26) or newer. Romanization of Chinese and other scripts needs Android 10 or newer.
+
+## Build it yourself
+
+You need Java 17, Gradle 8.9 and the Android SDK (compile SDK 35).
+
+```bash
+gradle assembleRelease
+```
+
+The release build is signed with a key read from the environment variables `KEYSTORE_PATH`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. The GitHub workflow takes them from repository secrets,
+so on a fork without those secrets the signing step fails. Never commit a keystore.
+
+## Built with
+
+Kotlin, Jetpack Compose and Media3 (ExoPlayer).
+Japanese readings use [Kuromoji](https://github.com/atilika/kuromoji) (Apache License 2.0).
+
+## Status and plans
+
+Planned: download the Japanese dictionary only when needed, album art and a nicer look, more settings,
+more lyric sources, and a release with a Gradle wrapper and a license.
+
+## License
+
+Not chosen yet. Until a license file is added, all rights are reserved by the author.
