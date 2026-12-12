@@ -20,12 +20,19 @@ class LyricsRepository(
     context: Context,
     private val registry: ProviderRegistry,
 ) {
+    private val app = context.applicationContext
     private val dir = File(context.filesDir, "lyrics").apply { mkdirs() }
 
     suspend fun load(cacheKey: String, query: TrackQuery): LyricsResult =
         withContext(Dispatchers.IO) {
             readCache(cacheKey)?.let {
                 return@withContext LyricsResult.Found(it, fromCache = true)
+            }
+            // A file from the user's lyrics folder beats going online.
+            LyricsFolder.find(app, query.title, query.artist)?.let {
+                save(cacheKey, it)
+                OffsetStore.set(app, cacheKey, 0) // exported files already include the offset
+                return@withContext LyricsResult.Found(it)
             }
 
             val variants = QueryVariants.build(query)
@@ -183,6 +190,8 @@ class LyricsRepository(
     } catch (e: Exception) {
         false
     }
+
+    fun peek(cacheKey: String): Lyrics? = readCache(cacheKey)
 
     fun clear(cacheKey: String) {
         file(cacheKey).delete()

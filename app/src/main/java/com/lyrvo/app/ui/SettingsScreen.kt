@@ -1,5 +1,12 @@
 package com.lyrvo.app.ui
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.rememberCoroutineScope
+import com.lyrvo.app.lyrics.LyricsFolder
+import kotlinx.coroutines.launch
 import android.widget.Toast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -79,6 +86,21 @@ fun SettingsScreen(onClose: () -> Unit) {
     val lyricsRepo = remember { LyricsRepository(context.applicationContext, registry) }
     var counts by remember { mutableStateOf(lyricsRepo.counts()) }
     val (auto, manual) = counts
+    val scope = rememberCoroutineScope()
+    var exporting by remember { mutableStateOf(false) }
+    var folderLabel by remember {
+        mutableStateOf(LyricsFolder.tree(context)?.lastPathSegment ?: "No folder chosen")
+    }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            LyricsFolder.setTree(context, uri)
+            folderLabel = uri.lastPathSegment ?: "Folder chosen"
+        }
+    }
     var confirmClear by remember { mutableStateOf(false) }
     var keepManual by remember { mutableStateOf(true) }
     if (confirmClear) AlertDialog(
@@ -259,6 +281,30 @@ fun SettingsScreen(onClose: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         OutlinedButton(onClick = { confirmClear = true }) { Text("Clear saved lyrics") }
+                    }
+                }
+                item(key = "h-folder") { SectionTitle("Lyrics folder (backup)") }
+                item(key = "folder") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Text(
+                            "Export saves every song's synced lyrics as a .lrc file, with your timing offsets included. " +
+                                "A song without saved lyrics is filled from this folder before going online.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(folderLabel, style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { pickFolder.launch(null) }) { Text("Choose folder") }
+                            OutlinedButton(enabled = !exporting && LyricsFolder.tree(context) != null, onClick = {
+                                exporting = true
+                                scope.launch {
+                                    val n = withContext(Dispatchers.IO) {
+                                        LyricsFolder.exportAll(context, lyricsRepo, SongRepository.loadSongs(context))
+                                    }
+                                    exporting = false
+                                    Toast.makeText(context, "Exported $n songs", Toast.LENGTH_LONG).show()
+                                }
+                            }) { Text(if (exporting) "Exporting…" else "Export all") }
+                        }
                     }
                 }
                 item(key = "h-about") { SectionTitle("About") }

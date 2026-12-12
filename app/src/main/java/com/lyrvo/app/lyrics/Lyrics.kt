@@ -1,6 +1,6 @@
 package com.lyrvo.app.lyrics
 
-enum class LyricsFormat { LRC, TTML, PLAIN, LYRICSFILE }
+enum class LyricsFormat { LRC, TTML, PLAIN, LYRICSFILE, ENHANCED_LRC }
 
 data class TrackQuery(
     val title: String,
