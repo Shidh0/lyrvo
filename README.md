@@ -41,8 +41,8 @@ Lyrvo does not include any lyrics itself.
 
 ## Install
 
-Builds are made by GitHub Actions. Open the **Actions** tab, pick the latest successful run and download the
-`lyrvo-release-apk` file. Android may ask you to allow installing apps from your browser or file manager.
+Download the APK from the [Releases page](https://github.com/Shidh0/lyrvo/releases) and open it.
+Android may ask you to allow installing apps from your browser or file manager.
 Needs Android 8.0 (API 26) or newer. Romanization of Chinese and other scripts needs Android 10 or newer.
 
 ## Build it yourself
@@ -65,8 +65,10 @@ Japanese readings use [Kuromoji](https://github.com/atilika/kuromoji) (Apache Li
 ## Status and plans
 
 Planned: download the Japanese dictionary only when needed, album art and a nicer look, more settings,
-more lyric sources, and a release with a Gradle wrapper and a license.
+more lyric sources, and a Gradle wrapper.
 
 ## License
 
-Not chosen yet. Until a license file is added, all rights are reserved by the author.
+Lyrvo is free software under the [GNU General Public License v3.0](LICENSE) (GPL-3.0). You can use, study,
+change and share it, and anyone who shares a changed version must also share its source under the same license.
+Third-party libraries keep their own licenses (for example Kuromoji, Apache 2.0).
