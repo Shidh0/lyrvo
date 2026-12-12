@@ -10,6 +10,8 @@ Made by [Shidh0](https://github.com/Shidh0). Early development.
 - Plays local music files, with background playback, notification and lock-screen controls
 - Album art everywhere: in the song list, the mini player and the player, which sits on a blurred, colourful backdrop made from the art
 - Songs and Albums tabs: browse by album, open an album and play it
+- Album art in the notification and on the lock screen, a seekable bar on the mini player, and a launcher icon
+- Settings to turn the album-art backdrop, the shrink-and-fade and the blur of lyric lines off
 - Favourites and playlists: a heart button in the player and a ⋮ menu on every song; make, rename and delete playlists (saved on the phone)
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
 - Searches the library by title, artist or album, and lets you hide or show folders

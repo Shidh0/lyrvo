@@ -44,6 +44,8 @@ fun LyricItem(
     line: LyricLine,
     active: Boolean,
     distance: Int = 0,
+    blurEnabled: Boolean = true,
+    motionEnabled: Boolean = true,
     player: PlayerConnection,
     showRoman: Boolean,
     showTranslation: Boolean,
@@ -52,10 +54,11 @@ fun LyricItem(
     // The line being sung is full size and bright; the others shrink, fade and (on Android 12+) blur
     // the farther away they are. Every change is a soft spring, so lines glide into place.
     val spec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
-    val scale by animateFloatAsState(if (active) 1f else 0.9f, spec, label = "lineScale")
+    val scale by animateFloatAsState(if (active || !motionEnabled) 1f else 0.9f, spec, label = "lineScale")
     val fade by animateFloatAsState(
         when {
             active -> 1f
+            !motionEnabled -> 0.7f
             distance <= 1 -> 0.9f
             distance == 2 -> 0.75f
             else -> 0.6f
@@ -64,7 +67,7 @@ fun LyricItem(
         label = "lineFade",
     )
     val blurRadius by animateDpAsState(
-        if (active) 0.dp else (distance.coerceIn(1, 4) * 1.2f).dp,
+        if (active || !blurEnabled) 0.dp else (distance.coerceIn(1, 4) * 1.2f).dp,
         label = "lineBlur",
     )
     Column(

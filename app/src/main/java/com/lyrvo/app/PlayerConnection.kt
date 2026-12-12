@@ -2,6 +2,7 @@ package com.lyrvo.app
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -147,6 +148,8 @@ private fun Song.toMediaItem(): MediaItem =
                 .setTitle(title)
                 .setArtist(artist)
                 .setAlbumTitle(album)
+                // Lets the notification and lock screen load the song's own picture from MediaStore.
+                .setArtworkUri(Uri.parse("content://media/external/audio/media/$id/albumart"))
                 .build()
         )
         .build()

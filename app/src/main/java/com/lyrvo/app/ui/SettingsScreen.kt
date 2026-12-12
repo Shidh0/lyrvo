@@ -136,6 +136,9 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
     var minSec by remember { mutableStateOf(LibraryPrefs.minSeconds(context)) }
     var textPct by remember { mutableStateOf((AppPrefs.textScale(context) * 100).toInt()) }
     var keepOn by remember { mutableStateOf(AppPrefs.keepScreenOn(context)) }
+    var fxBlur by remember { mutableStateOf(AppPrefs.lyricBlur(context)) }
+    var fxMotion by remember { mutableStateOf(AppPrefs.lyricMotion(context)) }
+    var fxBackdrop by remember { mutableStateOf(AppPrefs.artBackdrop(context)) }
     var globalMs by remember { mutableStateOf(AppPrefs.globalOffset(context)) }
     var rules by remember { mutableStateOf(AppPrefs.rulesText(context)) }
     var manualSong by remember { mutableStateOf<com.lyrvo.app.Song?>(null) }
@@ -369,6 +372,19 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Keep the screen on while lyrics are open", Modifier.weight(1f))
                             Switch(checked = keepOn, onCheckedChange = { keepOn = it; AppPrefs.setKeepScreenOn(context, it) })
+                        }
+                        Text("Player look (turn these off if the phone feels slow)", style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Album-art backdrop", Modifier.weight(1f))
+                            Switch(checked = fxBackdrop, onCheckedChange = { fxBackdrop = it; AppPrefs.setArtBackdrop(context, it) })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Shrink and fade nearby lines", Modifier.weight(1f))
+                            Switch(checked = fxMotion, onCheckedChange = { fxMotion = it; AppPrefs.setLyricMotion(context, it) })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Blur distant lines (Android 12 and newer)", Modifier.weight(1f))
+                            Switch(checked = fxBlur, onCheckedChange = { fxBlur = it; AppPrefs.setLyricBlur(context, it) })
                         }
                         Text(
                             "Timing for all songs: %+.1f s (add to each song's own offset)".format(globalMs / 1000f),

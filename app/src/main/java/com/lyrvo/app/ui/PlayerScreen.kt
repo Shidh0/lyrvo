@@ -181,8 +181,9 @@ fun PlayerScreen(
     }
 
     LightStatusBarOff()
+    val backdropOn = remember { AppPrefs.artBackdrop(context) }
     Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
-        ArtBackground(mediaId, Modifier.fillMaxSize())
+        if (backdropOn) ArtBackground(mediaId, Modifier.fillMaxSize())
         // Everything on the player draws in light colours over the dark art backdrop.
         MaterialTheme(colorScheme = playerColors(MaterialTheme.colorScheme)) {
         Column(Modifier.systemBarsPadding()) {
@@ -323,6 +324,9 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
         return
     }
     val position by rememberPlaybackPosition(player)
+    val fxContext = LocalContext.current
+    val blurOn = remember { AppPrefs.lyricBlur(fxContext) }
+    val motionOn = remember { AppPrefs.lyricMotion(fxContext) }
     val extras = rememberLyricExtras(lyrics)
     // The timing offset moves every line (and word) in time; positive = earlier.
     val lines = remember(extras.lines, offsetMs) { extras.lines.shifted(-offsetMs.toLong()) }
@@ -360,6 +364,8 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                         line,
                         active = index == currentIndex,
                         distance = if (currentIndex < 0) index + 1 else abs(index - currentIndex),
+                        blurEnabled = blurOn,
+                        motionEnabled = motionOn,
                         player = player,
                         showRoman = extras.showRoman,
                         showTranslation = extras.showTranslation,

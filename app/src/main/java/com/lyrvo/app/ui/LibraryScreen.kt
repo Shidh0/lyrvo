@@ -48,6 +48,12 @@ import android.widget.Toast
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.lyrvo.app.PlaylistStore
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -584,11 +590,60 @@ private fun MiniPlayer(player: PlayerConnection, onOpen: () -> Unit) {
                     Icon(Icons.Rounded.SkipNext, contentDescription = "Next")
                 }
             }
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp),
+            SeekStrip(
+                fraction = fraction,
+                onSeek = { f ->
+                    if (player.durationMs > 0) {
+                        val ms = (f * player.durationMs).toLong()
+                        player.seekTo(ms)
+                        position = ms
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 4.dp),
             )
         }
+    }
+}
+
+/** A thin progress bar you can tap or drag to seek. */
+@Composable
+private fun SeekStrip(fraction: Float, onSeek: (Float) -> Unit, modifier: Modifier = Modifier) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val seek by rememberUpdatedState(onSeek)
+    val shown = (dragging ?: fraction).coerceIn(0f, 1f)
+    Box(
+        modifier
+            .height(22.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset -> seek((offset.x / size.width).coerceIn(0f, 1f)) }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset -> dragging = (offset.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = {
+                        dragging?.let { seek(it) }
+                        dragging = null
+                    },
+                    onDragCancel = { dragging = null },
+                    onHorizontalDrag = { change, _ -> dragging = (change.position.x / size.width).coerceIn(0f, 1f) },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth(shown)
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(MaterialTheme.colorScheme.primary),
+        )
     }
 }
 

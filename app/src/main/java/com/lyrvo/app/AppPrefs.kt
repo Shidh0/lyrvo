@@ -11,6 +11,14 @@ object AppPrefs {
     fun keepScreenOn(c: Context) = p(c).getBoolean("keep_screen_on", false)
     fun setKeepScreenOn(c: Context, v: Boolean) = p(c).edit().putBoolean("keep_screen_on", v).apply()
 
+    /** Lyrics effects: blur on distant lines, shrink and fade of nearby lines, art backdrop in the player. */
+    fun lyricBlur(c: Context) = p(c).getBoolean("lyric_blur", true)
+    fun setLyricBlur(c: Context, v: Boolean) = p(c).edit().putBoolean("lyric_blur", v).apply()
+    fun lyricMotion(c: Context) = p(c).getBoolean("lyric_motion", true)
+    fun setLyricMotion(c: Context, v: Boolean) = p(c).edit().putBoolean("lyric_motion", v).apply()
+    fun artBackdrop(c: Context) = p(c).getBoolean("art_backdrop", true)
+    fun setArtBackdrop(c: Context, v: Boolean) = p(c).edit().putBoolean("art_backdrop", v).apply()
+
     fun textScale(c: Context) = p(c).getFloat("text_scale", 1f)
     fun setTextScale(c: Context, v: Float) = p(c).edit().putFloat("text_scale", v).apply()
 
