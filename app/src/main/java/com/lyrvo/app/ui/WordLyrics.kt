@@ -1,6 +1,10 @@
 package com.lyrvo.app.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -36,22 +43,48 @@ import kotlin.math.abs
 fun LyricItem(
     line: LyricLine,
     active: Boolean,
+    distance: Int = 0,
     player: PlayerConnection,
     showRoman: Boolean,
     showTranslation: Boolean,
     onClick: () -> Unit,
 ) {
+    // The line being sung is full size and bright; the others shrink, fade and (on Android 12+) blur
+    // the farther away they are. Every change is a soft spring, so lines glide into place.
+    val spec = spring<Float>(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)
+    val scale by animateFloatAsState(if (active) 1f else 0.9f, spec, label = "lineScale")
+    val fade by animateFloatAsState(
+        when {
+            active -> 1f
+            distance <= 1 -> 0.9f
+            distance == 2 -> 0.75f
+            else -> 0.6f
+        },
+        spec,
+        label = "lineFade",
+    )
+    val blurRadius by animateDpAsState(
+        if (active) 0.dp else (distance.coerceIn(1, 4) * 1.2f).dp,
+        label = "lineBlur",
+    )
     Column(
         Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = fade
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            .then(if (blurRadius > 0.05.dp) Modifier.blur(blurRadius) else Modifier)
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = 12.dp),
     ) {
         // One frame clock per active line, shared by the lyrics and their romanization.
         val position = if (active && (line.words.isNotEmpty() || line.romanWords.isNotEmpty())) {
             rememberFramePosition(player)
         } else null
-        val big = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+        val big = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
         if (position != null && line.words.isNotEmpty()) {
             WordLine(line.words, big, position)
         } else {
@@ -59,7 +92,7 @@ fun LyricItem(
         }
         if (showRoman) {
             if (position != null && line.romanWords.isNotEmpty()) {
-                WordLine(line.romanWords, MaterialTheme.typography.bodyLarge, position)
+                WordLine(line.romanWords, MaterialTheme.typography.titleMedium, position)
             } else {
                 line.romanization?.let { SubLine(it, active) }
             }
@@ -72,7 +105,7 @@ fun LyricItem(
 private fun SubLine(text: String, active: Boolean) {
     Text(
         text,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 0.85f else 0.4f),
         modifier = Modifier.padding(top = 2.dp),
     )
@@ -87,7 +120,7 @@ private fun LineText(line: LyricLine, active: Boolean) {
     )
     Text(
         text = line.text.ifBlank { "♪" },
-        style = MaterialTheme.typography.headlineSmall,
+        style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         color = color,
         modifier = Modifier.fillMaxWidth(),

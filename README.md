@@ -8,6 +8,9 @@ Made by [Shidh0](https://github.com/Shidh0). Early development.
 ## Features
 
 - Plays local music files, with background playback, notification and lock-screen controls
+- Album art everywhere: in the song list, the mini player and the player, which sits on a blurred, colourful backdrop made from the art
+- Songs and Albums tabs: browse by album, open an album and play it
+- Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
 - Searches the library by title, artist or album, and lets you hide or show folders
 - Gets lyrics from **LRCLIB** and **Unison (Better Lyrics)**, asking all enabled sources at once and keeping the best result
   (word by word first, then line by line, then plain text)
@@ -65,8 +68,7 @@ Japanese readings use [Kuromoji](https://github.com/atilika/kuromoji) (Apache Li
 
 ## Status and plans
 
-Planned: download the Japanese dictionary only when needed, album art and a nicer look, more settings,
-more lyric sources, and a Gradle wrapper.
+Planned: playlists and favourites, more lyric sources, more settings, and a Gradle wrapper.
 
 ## License
 

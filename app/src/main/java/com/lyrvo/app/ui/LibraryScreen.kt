@@ -10,7 +10,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -93,6 +107,8 @@ fun LibraryScreen(
     }
 
     var search by rememberSaveable { mutableStateOf("") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var openAlbumKey by rememberSaveable { mutableStateOf<String?>(null) }
     val focus = LocalFocusManager.current
     BackHandler(enabled = search.isNotEmpty()) {
         search = ""
@@ -107,12 +123,19 @@ fun LibraryScreen(
     }
     LaunchedEffect(visible, player.connected) { visible?.let { player.restoreLast(it) } }
     val shown = remember(visible, search) { visible?.let { filterSongs(it, search) } }
+    val albums = remember(visible) { visible?.let { buildAlbums(it) } }
+    val shownAlbums = remember(albums, search) { albums?.let { filterAlbums(it, search) } }
+    val openAlbum = albums?.firstOrNull { it.key == openAlbumKey }
+    BackHandler(enabled = openAlbum != null) { openAlbumKey = null }
 
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding().imePadding()) {
             val list = visible
             Header(count = list?.size, onSettings = onOpenSettings)
-            if (!list.isNullOrEmpty()) SearchBar(search, onChange = { search = it })
+            if (!list.isNullOrEmpty() && openAlbum == null) {
+                TabChips(tab) { tab = it }
+                SearchBar(search, onChange = { search = it })
+            }
             Box(Modifier.weight(1f)) {
                 when {
                     !granted -> PermissionPrompt { launcher.launch(AUDIO_PERMISSION) }
@@ -125,13 +148,35 @@ fun LibraryScreen(
                             else "All folders are turned off. Turn some on in Settings.",
                         )
                     }
-                    shown.isNullOrEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No songs match your search")
+                    openAlbum != null -> AlbumDetail(
+                        openAlbum, player.currentMediaId, showFolder,
+                        onBack = { openAlbumKey = null },
+                    ) { index ->
+                        player.playQueue(openAlbum.songs, index)
                     }
-                    else -> SongList(shown, player.currentMediaId, showFolder) { index ->
-                        focus.clearFocus()
-                        // The queue stays the whole library, starting at the tapped song.
-                        player.playQueue(list, list.indexOf(shown[index]))
+                    tab == 1 -> {
+                        val found = shownAlbums.orEmpty()
+                        if (found.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("No albums match your search")
+                            }
+                        } else {
+                            AlbumGrid(found) { openAlbumKey = it.key }
+                        }
+                    }
+                    else -> {
+                        val found = shown.orEmpty()
+                        if (found.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text("No songs match your search")
+                            }
+                        } else {
+                            SongList(found, player.currentMediaId, showFolder) { index ->
+                                focus.clearFocus()
+                                // The queue stays the whole library, starting at the tapped song.
+                                player.playQueue(list, list.indexOf(found[index]))
+                            }
+                        }
                     }
                 }
             }
@@ -228,35 +273,162 @@ private fun SongList(
 
 @Composable
 private fun SongRow(song: Song, isCurrent: Boolean, showFolder: Boolean, onClick: () -> Unit) {
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            song.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (isCurrent) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            "${song.artist} · ${formatDuration(song.durationMs)}",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (showFolder && song.folderName.isNotEmpty()) {
+        ArtImage(song.id.toString(), Modifier.size(54.dp), px = 128, corner = 12.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                song.folderName,
-                style = MaterialTheme.typography.labelSmall,
+                song.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                "${song.artist} · ${formatDuration(song.durationMs)}",
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (showFolder && song.folderName.isNotEmpty()) {
+                Text(
+                    song.folderName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TabChips(tab: Int, onTab: (Int) -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(selected = tab == 0, onClick = { onTab(0) }, label = { Text("Songs") })
+        FilterChip(selected = tab == 1, onClick = { onTab(1) }, label = { Text("Albums") })
+    }
+}
+
+/** Songs grouped by album name and folder. */
+private class Album(val key: String, val name: String, val artist: String, val songs: List<Song>)
+
+private fun buildAlbums(songs: List<Song>): List<Album> =
+    songs.groupBy { it.album.ifBlank { "Unknown album" } + "|" + it.folder }
+        .map { (key, list) ->
+            val artists = list.map { it.artist }.distinct()
+            Album(
+                key = key,
+                name = list.first().album.ifBlank { "Unknown album" },
+                artist = if (artists.size == 1) artists[0] else "Various artists",
+                songs = list,
+            )
+        }
+        .sortedBy { it.name.lowercase() }
+
+private fun filterAlbums(albums: List<Album>, search: String): List<Album> {
+    val words = search.trim().split(' ').filter { it.isNotEmpty() }
+    if (words.isEmpty()) return albums
+    return albums.filter { album ->
+        val text = "${album.name} ${album.artist}"
+        words.all { text.contains(it, ignoreCase = true) }
+    }
+}
+
+@Composable
+private fun AlbumGrid(albums: List<Album>, onClick: (Album) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(albums, key = { it.key }) { album ->
+            Column(Modifier.clip(RoundedCornerShape(16.dp)).clickable { onClick(album) }) {
+                ArtImage(
+                    album.songs.first().id.toString(),
+                    Modifier.fillMaxWidth().aspectRatio(1f),
+                    px = 320,
+                    corner = 16.dp,
+                )
+                Text(
+                    album.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Text(
+                    "${album.artist} · ${album.songs.size} songs",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AlbumDetail(
+    album: Album,
+    playingId: String?,
+    showFolder: Boolean,
+    onBack: () -> Unit,
+    onPlay: (Int) -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize()) {
+        item {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(Modifier.fillMaxWidth()) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to albums")
+                    }
+                }
+                ArtImage(
+                    album.songs.first().id.toString(),
+                    Modifier.fillMaxWidth(0.6f).aspectRatio(1f),
+                    px = 480,
+                    corner = 20.dp,
+                )
+                Text(
+                    album.name,
+                    style = MaterialTheme.typography.titleLarge,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    "${album.artist} · ${album.songs.size} songs",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = { onPlay(0) }, modifier = Modifier.padding(vertical = 12.dp)) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Play album")
+                }
+            }
+        }
+        itemsIndexed(album.songs, key = { _, s -> s.id }) { index, song ->
+            SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder) { onPlay(index) }
         }
     }
 }
@@ -274,13 +446,22 @@ private fun MiniPlayer(player: PlayerConnection, onOpen: () -> Unit) {
     val fraction =
         if (player.durationMs > 0) (position.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f
 
-    Surface(tonalElevation = 3.dp, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+    Surface(
+        tonalElevation = 6.dp,
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onOpen),
+    ) {
         Column {
-            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                ArtImage(player.currentMediaId, Modifier.size(46.dp), px = 128, corner = 12.dp)
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         player.title,
@@ -309,6 +490,10 @@ private fun MiniPlayer(player: PlayerConnection, onOpen: () -> Unit) {
                     Icon(Icons.Rounded.SkipNext, contentDescription = "Next")
                 }
             }
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp),
+            )
         }
     }
 }

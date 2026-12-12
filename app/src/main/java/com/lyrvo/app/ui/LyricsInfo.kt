@@ -3,8 +3,11 @@ package com.lyrvo.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +53,8 @@ fun PlayerTopBar(
         IconButton(onClick = onClose) {
             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player")
         }
+        ArtImage(player.currentMediaId, Modifier.size(46.dp), px = 128, corner = 10.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 player.title,

@@ -1,5 +1,14 @@
 package com.lyrvo.app.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
+import kotlin.math.abs
 import com.lyrvo.app.lyrics.BulkFetch
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Repeat
@@ -170,7 +179,11 @@ fun PlayerScreen(
         result = picked?.takeIf { it.first == id }?.let { LyricsResult.Found(it.second) } ?: loaded
     }
 
-    Surface(Modifier.fillMaxSize()) {
+    LightStatusBarOff()
+    Surface(Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
+        ArtBackground(mediaId, Modifier.fillMaxSize())
+        // Everything on the player draws in light colours over the dark art backdrop.
+        MaterialTheme(colorScheme = playerColors(MaterialTheme.colorScheme)) {
         Column(Modifier.systemBarsPadding()) {
             val canTime = (result as? LyricsResult.Found)?.lyrics?.synced == true
             pendingSave?.takeIf { it.first == mediaId }?.let { p ->
@@ -196,7 +209,7 @@ fun PlayerScreen(
             if (canTime && showTiming) TimingBar(offsetMs, changeOffset)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val r = result) {
-                    null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    null -> LoadingArt(mediaId)
                     is LyricsResult.Found -> {
                         val d = LocalDensity.current
                         CompositionLocalProvider(
@@ -208,22 +221,23 @@ fun PlayerScreen(
                 }
             }
             Controls(player)
-            if (showInfo) LyricsInfoSheet(
-                result = result,
-                onRefresh = { mediaId?.let { repo.clear(it) }; picked = null; retry++ },
-                onSearch = openManual,
-                onExport = { word ->
-                    (result as? LyricsResult.Found)?.let { found ->
-                        pendingExport = LrcExport.build(
-                            player.title, player.artist.takeIf { it != "Unknown artist" }.orEmpty(),
-                            found.lyrics.lines.shifted(-(offsetMs + globalOffset).toLong()), word, found.lyrics.source,
-                        )
-                        saver.launch("${player.title} - ${player.artist}".replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".lrc")
-                    }
-                },
-                onDismiss = { showInfo = false },
-            )
         }
+        }
+        if (showInfo) LyricsInfoSheet(
+            result = result,
+            onRefresh = { mediaId?.let { repo.clear(it) }; picked = null; retry++ },
+            onSearch = openManual,
+            onExport = { word ->
+                (result as? LyricsResult.Found)?.let { found ->
+                    pendingExport = LrcExport.build(
+                        player.title, player.artist.takeIf { it != "Unknown artist" }.orEmpty(),
+                        found.lyrics.lines.shifted(-(offsetMs + globalOffset).toLong()), word, found.lyrics.source,
+                    )
+                    saver.launch("${player.title} - ${player.artist}".replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".lrc")
+                }
+            },
+            onDismiss = { showInfo = false },
+        )
         manual?.let { target ->
             ManualSearchScreen(
                 initialTitle = target.title,
@@ -341,6 +355,7 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                     LyricItem(
                         line,
                         active = index == currentIndex,
+                        distance = if (currentIndex < 0) index + 1 else abs(index - currentIndex),
                         player = player,
                         showRoman = extras.showRoman,
                         showTranslation = extras.showTranslation,
@@ -497,4 +512,61 @@ private fun indexFor(lines: List<LyricLine>, pos: Long): Int {
 private fun formatTime(ms: Long): String {
     val total = ms / 1000
     return "%d:%02d".format(total / 60, total % 60)
+}
+
+/** Light-on-dark colours for the player, so text and buttons read well over any album art. */
+private fun playerColors(base: ColorScheme): ColorScheme = base.copy(
+    primary = Color.White,
+    onPrimary = Color(0xFF111111),
+    primaryContainer = Color.White.copy(alpha = 0.2f),
+    onPrimaryContainer = Color.White,
+    secondaryContainer = Color.White.copy(alpha = 0.22f),
+    onSecondaryContainer = Color.White,
+    surfaceVariant = Color.White.copy(alpha = 0.16f),
+    onSurface = Color.White,
+    onSurfaceVariant = Color.White.copy(alpha = 0.72f),
+    outline = Color.White.copy(alpha = 0.45f),
+    outlineVariant = Color.White.copy(alpha = 0.2f),
+)
+
+/** The player is always dark, so the status and navigation bar icons must be light while it is open. */
+@Composable
+private fun LightStatusBarOff() {
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val window = view.context.findActivity()?.window
+        if (window == null) {
+            onDispose { }
+        } else {
+            val controller = WindowCompat.getInsetsController(window, view)
+            val oldStatus = controller.isAppearanceLightStatusBars
+            val oldNav = controller.isAppearanceLightNavigationBars
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            onDispose {
+                controller.isAppearanceLightStatusBars = oldStatus
+                controller.isAppearanceLightNavigationBars = oldNav
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** Shown while the lyrics load: the album art, with a small spinner under it. */
+@Composable
+private fun LoadingArt(mediaId: String?) {
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ArtImage(mediaId, Modifier.fillMaxWidth(0.62f).aspectRatio(1f), px = 640, corner = 24.dp)
+        Spacer(Modifier.size(24.dp))
+        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+    }
 }
