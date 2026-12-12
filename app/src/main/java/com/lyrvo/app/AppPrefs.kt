@@ -1,5 +1,7 @@
 package com.lyrvo.app
 
+import com.lyrvo.app.lyrics.MetadataCleaner
+
 import android.content.Context
 
 /** Display and behaviour choices from Settings. */
@@ -17,8 +19,8 @@ object AppPrefs {
     fun setGlobalOffset(c: Context, v: Int) = p(c).edit().putInt("global_offset", v).apply()
 
     /** Extra title-cleaning rules: one regular expression per line, matches are removed from titles. */
-    fun rulesText(c: Context) = p(c).getString("clean_rules", "").orEmpty()
+    fun rulesText(c: Context): String =
+        p(c).getString("clean_rules", null) ?: MetadataCleaner.DEFAULT_RULES.joinToString("\n")
     fun setRulesText(c: Context, v: String) = p(c).edit().putString("clean_rules", v).apply()
-    fun rules(c: Context): List<Regex> = rulesText(c).lines().map { it.trim() }.filter { it.isNotEmpty() }
-        .mapNotNull { try { Regex(it, RegexOption.IGNORE_CASE) } catch (e: Exception) { null } }
+    fun rules(c: Context): List<Regex> = MetadataCleaner.compile(rulesText(c).lines())
 }

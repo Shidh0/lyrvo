@@ -17,7 +17,7 @@ object LibraryPrefs {
     }
 
     /** Songs shorter than this many seconds are left out (0 = keep everything). */
-    fun minSeconds(context: Context): Int = prefs(context).getInt("min_seconds", 30)
+    fun minSeconds(context: Context): Int = prefs(context).getInt("min_seconds", 10)
 
     fun setMinSeconds(context: Context, seconds: Int) {
         prefs(context).edit().putInt("min_seconds", seconds).apply()

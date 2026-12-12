@@ -1,5 +1,6 @@
 package com.lyrvo.app
 
+import com.lyrvo.app.lyrics.Lyrics
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
             LyrvoTheme {
                 var showPlayer by remember { mutableStateOf(false) }
                 var showSettings by remember { mutableStateOf(false) }
+                var preview by remember { mutableStateOf<Pair<String, Lyrics>?>(null) }
                 // Changes when Settings closes, so the library re-reads its folder choices.
                 var libraryVersion by remember { mutableIntStateOf(0) }
                 LibraryScreen(
@@ -55,11 +57,25 @@ class MainActivity : ComponentActivity() {
                 )
                 if (showPlayer && player.currentMediaId != null) {
                     BackHandler { showPlayer = false }
-                    PlayerScreen(player, onClose = { showPlayer = false })
+                    PlayerScreen(
+                        player,
+                        onClose = { showPlayer = false },
+                        preview = preview,
+                        onPreviewUsed = { preview = null },
+                    )
                 }
                 if (showSettings) {
                     BackHandler { showSettings = false; libraryVersion++ }
-                    SettingsScreen(onClose = { showSettings = false; libraryVersion++ })
+                    SettingsScreen(
+                        onClose = { showSettings = false; libraryVersion++ },
+                        onPreview = { song, lyrics, songs ->
+                            player.playQueue(songs, songs.indexOf(song).coerceAtLeast(0))
+                            preview = song.id.toString() to lyrics
+                            showSettings = false
+                            libraryVersion++
+                            showPlayer = true
+                        },
+                    )
                 }
             }
         }

@@ -8,24 +8,26 @@ data class Variant(val label: String, val query: TrackQuery)
  * databases can match them. The original tags are always tried first.
  */
 object MetadataCleaner {
-    private val TITLE_NOISE = listOf(
+    /** The built-in title cleaning rules (regular expressions, case-insensitive). Editable in Settings. */
+    val DEFAULT_RULES: List<String> = listOf(
         // (Official Video), [Lyric Video], (Audio), (Visualizer), (MV) ...
-        Regex(
-            """\s*[（(\[【][^）)\]】]*?(?:official\s+)?(?:video|audio|music\s+video|lyrics?\s+video|visualizer|mv)[^）)\]】]*[）)\]】]""",
-            RegexOption.IGNORE_CASE,
-        ),
+        """\s*[（(\[【][^）)\]】]*?(?:official\s+)?(?:video|audio|music\s+video|lyrics?\s+video|visualizer|mv)[^）)\]】]*[）)\]】]""",
         // (Remastered 2011)
-        Regex(
-            """\s*[（(\[【][^）)\]】]*?remaster(?:ed)?(?:\s+\d{4})?[^）)\]】]*[）)\]】]""",
-            RegexOption.IGNORE_CASE,
-        ),
+        """\s*[（(\[【][^）)\]】]*?remaster(?:ed)?(?:\s+\d{4})?[^）)\]】]*[）)\]】]""",
         // [HD] (4K) (Mono) ...
-        Regex("""\s*[（(\[【](?:mono|stereo|hq|hd|4k|8k)[）)\]】]""", RegexOption.IGNORE_CASE),
+        """\s*[（(\[【](?:mono|stereo|hq|hd|4k|8k)[）)\]】]""",
         // Chinese "theme song / ending / insert song" tags
-        Regex("""[（(\[【][^）)\]】]*(?:主题曲|片尾曲|插曲|片头曲|广告曲|推广曲)[^）)\]】]*[）)\]】]"""),
+        """[（(\[【][^）)\]】]*(?:主题曲|片尾曲|插曲|片头曲|广告曲|推广曲)[^）)\]】]*[）)\]】]""",
         // anything in brackets that contains a colon
-        Regex("""[（(\[【][^）)\]】]*[\uff1a:][^）)\]】]*[）)\]】]"""),
+        """[（(\[【][^）)\]】]*[\uff1a:][^）)\]】]*[）)\]】]""",
     )
+
+    /** Lines that are not valid regular expressions are skipped. */
+    fun compile(lines: List<String>): List<Regex> = lines.map { it.trim() }.filter { it.isNotEmpty() }
+        .mapNotNull { try { Regex(it, RegexOption.IGNORE_CASE) } catch (e: Exception) { null } }
+
+    /** The rules in use (from Settings). */
+    @Volatile var noise: List<Regex> = compile(DEFAULT_RULES)
 
     private val ARTIST_NOISE = listOf(
         Regex("""\s*-\s*topic\z""", RegexOption.IGNORE_CASE),
@@ -43,18 +45,14 @@ object MetadataCleaner {
     )
     private val WS = Regex("\\s+")
 
-    /** Extra rules from Settings, applied before the built-in ones. */
-    @Volatile var extra: List<Regex> = emptyList()
-
     fun cleanTitle(title: String, artist: String = ""): String {
         var t = title.trim()
-        for (re in extra) t = re.replace(t, "")
         if (t.none { it.isWhitespace() } && t.contains('_')) t = t.replace('_', ' ')
         var changed = true
         var guard = 0
         while (changed && guard++ < 5) {
             changed = false
-            for (re in TITLE_NOISE) {
+            for (re in noise) {
                 val n = re.replace(t, "")
                 if (n != t) {
                     t = n

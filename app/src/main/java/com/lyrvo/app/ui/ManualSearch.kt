@@ -60,8 +60,9 @@ fun ManualSearchScreen(
     initialTitle: String,
     initialArtist: String,
     onSearch: suspend (String, String) -> ManualResult,
-    onUse: (lyrics: Lyrics, save: Boolean) -> Unit,
+    onUse: (lyrics: Lyrics) -> Unit,
     onClose: () -> Unit,
+    trackLength: String = "",
 ) {
     BackHandler { onClose() }
     val focus = LocalFocusManager.current
@@ -70,7 +71,6 @@ fun ManualSearchScreen(
     var artist by remember { mutableStateOf(initialArtist) }
     var loading by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<ManualResult?>(null) }
-    var pending by remember { mutableStateOf<Lyrics?>(null) }
     val canSearch = title.isNotBlank() && !loading
 
     fun go() {
@@ -133,6 +133,9 @@ fun ManualSearchScreen(
                     keyboardActions = KeyboardActions(onSearch = { go() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (trackLength.isNotEmpty()) {
+                    Text("Song length: $trackLength", modifier = Modifier.padding(top = 8.dp))
+                }
                 Button(
                     onClick = { go() },
                     enabled = canSearch,
@@ -176,7 +179,7 @@ fun ManualSearchScreen(
                     }
                 } else {
                     items(result.candidates) { lyrics ->
-                        CandidateCard(lyrics) { pending = lyrics }
+                        CandidateCard(lyrics) { onUse(lyrics) }
                     }
                 }
                 if (result != null) {
@@ -191,26 +194,6 @@ fun ManualSearchScreen(
                 }
             }
         }
-    }
-
-    pending?.let { lyrics ->
-        AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text("Save for next time?") },
-            text = {
-                Text(
-                    "Lyrvo can keep these lyrics on this phone and load them straight away " +
-                        "the next time you play this song. Refresh lyrics in the info sheet " +
-                        "replaces them.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { pending = null; onUse(lyrics, true) }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { pending = null; onUse(lyrics, false) }) { Text("Just this time") }
-            },
-        )
     }
 }
 
@@ -254,4 +237,10 @@ private fun manualSyncText(l: Lyrics): String = when {
     l.hasWordTiming -> "word by word"
     l.synced -> "line by line"
     else -> "plain text (not synced)"
+}
+
+/** 3:45 style length of a track. */
+fun formatLength(ms: Long): String {
+    val total = ms / 1000
+    return "%d:%02d".format(total / 60, total % 60)
 }

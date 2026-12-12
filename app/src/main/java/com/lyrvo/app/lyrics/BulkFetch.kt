@@ -36,12 +36,12 @@ object BulkFetch {
         prefs(c).getStringSet("missed", null)?.toMutableSet() ?: mutableSetOf()
     private fun saveMissed(c: Context, ids: Set<String>) = prefs(c).edit().putStringSet("missed", ids).apply()
 
-    /** After the user finds lyrics for a song by hand. */
-    fun markFound(c: Context, song: Song) {
+    /** After the user keeps lyrics found by hand. */
+    fun markFoundId(c: Context, id: String) {
         val ids = missedIds(c)
-        ids.remove(song.id.toString())
+        ids.remove(id)
         saveMissed(c, ids)
-        progress = progress?.copy(notFound = progress?.notFound.orEmpty().filter { it.id != song.id })
+        progress = progress?.copy(notFound = progress?.notFound.orEmpty().filter { it.id.toString() != id })
     }
 
     /** Only songs without saved lyrics are asked; earlier misses are skipped unless [retryMissed]. */
@@ -50,9 +50,9 @@ object BulkFetch {
         job = scope.launch {
             val missed = missedIds(c)
             val todo = songs.filter {
-                repo.peek(it.id.toString()) == null && (retryMissed || it.id.toString() !in missed)
+                !repo.hasSaved(it.id.toString()) && (retryMissed || it.id.toString() !in missed)
             }
-            fun known() = songs.filter { it.id.toString() in missed && repo.peek(it.id.toString()) == null }
+            fun known() = songs.filter { it.id.toString() in missed && !repo.hasSaved(it.id.toString()) }
             var found = 0
             var failed = 0
             progress = Progress(0, todo.size, 0, 0, known(), true)

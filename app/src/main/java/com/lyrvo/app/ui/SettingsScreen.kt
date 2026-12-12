@@ -2,6 +2,8 @@
 
 package com.lyrvo.app.ui
 
+import com.lyrvo.app.Song
+import com.lyrvo.app.lyrics.Lyrics
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
@@ -62,7 +64,7 @@ import kotlinx.coroutines.withContext
 
 /** Settings: library folders, lyrics sources (on/off and order), and About. */
 @Composable
-fun SettingsScreen(onClose: () -> Unit) {
+fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) -> Unit = { _, _, _ -> }) {
     val context = LocalContext.current
     val registry = remember { ProviderRegistry.get(context) }
     val names = remember { registry.all.associate { it.id to it.name } }
@@ -146,13 +148,20 @@ fun SettingsScreen(onClose: () -> Unit) {
                 initialTitle = song.title,
                 initialArtist = song.artist.takeIf { it != "Unknown artist" }.orEmpty(),
                 onSearch = { t, a -> lyricsRepo.searchManual(t, a) },
-                onUse = { lyrics, _ ->
-                    lyricsRepo.save(song.id.toString(), lyrics)
-                    BulkFetch.markFound(context, song)
+                onUse = { lyrics ->
                     manualSong = null
-                    showMissing = true
+                    scope.launch {
+                        val songs = withContext(Dispatchers.IO) {
+                            SongRepository.loadSongs(context).filter {
+                                it.folder !in LibraryPrefs.hiddenFolders(context) &&
+                                    it.durationMs >= LibraryPrefs.minSeconds(context) * 1000L
+                            }
+                        }
+                        onPreview(song, lyrics, songs)
+                    }
                 },
                 onClose = { manualSong = null; showMissing = true },
+                trackLength = formatLength(song.durationMs),
             )
         }
     }
@@ -161,11 +170,11 @@ fun SettingsScreen(onClose: () -> Unit) {
         title = { Text("Not found") },
         text = {
             Column {
-                Text("No source had these. Tap a song to search for it by hand.", style = MaterialTheme.typography.bodySmall)
+                Text("No source had these. Tap a song to search for it by hand. You can check the timing before saving.", style = MaterialTheme.typography.bodySmall)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(top = 8.dp)) {
                     items(BulkFetch.progress?.notFound.orEmpty()) { song ->
                         TextButton(onClick = { showMissing = false; manualSong = song }) {
-                            Text("${song.title} - ${song.artist}")
+                            Text("${song.title} - ${song.artist} (${formatLength(song.durationMs)})")
                         }
                     }
                 }
@@ -343,10 +352,16 @@ fun SettingsScreen(onClose: () -> Unit) {
                 item(key = "h-more") { SectionTitle("Library and lyrics screen") }
                 item(key = "more") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
-                        Text("Hide songs shorter than", style = MaterialTheme.typography.bodyMedium)
-                        Choices(listOf("Off" to 0, "15 s" to 15, "30 s" to 30, "1 min" to 60, "2 min" to 120), minSec) {
-                            minSec = it; LibraryPrefs.setMinSeconds(context, it)
-                        }
+                        Text(
+                            if (minSec == 0) "Hide short songs: off" else "Hide songs shorter than $minSec s",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        androidx.compose.material3.Slider(
+                            value = minSec.toFloat(),
+                            onValueChange = { minSec = it.toInt(); LibraryPrefs.setMinSeconds(context, minSec) },
+                            valueRange = 0f..30f,
+                            steps = 29,
+                        )
                         Text("Lyrics text size", style = MaterialTheme.typography.bodyMedium)
                         Choices(listOf("Small" to 85, "Normal" to 100, "Large" to 120, "Huge" to 140), textPct) {
                             textPct = it; AppPrefs.setTextScale(context, it / 100f)
@@ -364,17 +379,21 @@ fun SettingsScreen(onClose: () -> Unit) {
                             OutlinedButton(onClick = { globalMs = 0; AppPrefs.setGlobalOffset(context, 0) }) { Text("Reset") }
                             OutlinedButton(onClick = { globalMs += 100; AppPrefs.setGlobalOffset(context, globalMs) }) { Text("Earlier") }
                         }
-                        Text("Extra title cleaning rules (one regular expression per line, matches are removed)", style = MaterialTheme.typography.bodyMedium)
+                        Text("Title cleaning rules: one regular expression per line, matches are removed from titles before searching. Bad lines are skipped.", style = MaterialTheme.typography.bodyMedium)
                         androidx.compose.material3.OutlinedTextField(
                             value = rules,
                             onValueChange = {
                                 rules = it
                                 AppPrefs.setRulesText(context, it)
-                                MetadataCleaner.extra = AppPrefs.rules(context)
+                                MetadataCleaner.noise = AppPrefs.rules(context)
                             },
-                            placeholder = { Text("""\s*\(live\)""") },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        OutlinedButton(onClick = {
+                            rules = MetadataCleaner.DEFAULT_RULES.joinToString("\n")
+                            AppPrefs.setRulesText(context, rules)
+                            MetadataCleaner.noise = AppPrefs.rules(context)
+                        }) { Text("Reset rules to defaults") }
                     }
                 }
                 item(key = "h-saved") { SectionTitle("Saved lyrics") }

@@ -1,5 +1,6 @@
 package com.lyrvo.app.ui
 
+import com.lyrvo.app.lyrics.BulkFetch
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -76,7 +77,12 @@ import com.lyrvo.app.lyrics.TrackQuery
 import kotlinx.coroutines.delay
 
 @Composable
-fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
+fun PlayerScreen(
+    player: PlayerConnection,
+    onClose: () -> Unit,
+    preview: Pair<String, Lyrics>? = null,
+    onPreviewUsed: () -> Unit = {},
+) {
     val context = LocalContext.current
     val repo = remember {
         LyricsRepository(context.applicationContext, ProviderRegistry.get(context))
@@ -85,6 +91,8 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
     var showInfo by remember { mutableStateOf(false) }
     // The song manual search was opened for. Kept so a track change can't redirect the save.
+    // Hand-picked lyrics waiting for the user to check the timing and choose to keep them.
+    var pendingSave by remember { mutableStateOf<Pair<String, Lyrics>?>(null) }
     var manual by remember { mutableStateOf<ManualTarget?>(null) }
     // Lyrics the user picked by hand, with the id of the song they belong to.
     var picked by remember { mutableStateOf<Pair<String, Lyrics>?>(null) }
@@ -134,6 +142,14 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     LaunchedEffect(mediaId, player.durationMs, retry) {
         result = null
         val id = mediaId ?: return@LaunchedEffect
+        val pv = preview
+        if (pv != null && pv.first == id) {
+            picked = pv
+            pendingSave = pv
+            onPreviewUsed()
+        } else if (pendingSave?.first != id) {
+            pendingSave = null
+        }
         picked?.takeIf { it.first == id }?.let {
             result = LyricsResult.Found(it.second)
             return@LaunchedEffect
@@ -156,6 +172,20 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding()) {
             val canTime = (result as? LyricsResult.Found)?.lyrics?.synced == true
+            pendingSave?.takeIf { it.first == mediaId }?.let { p ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Check the timing, then keep these lyrics?", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { pendingSave = null; picked = null; retry++ }) { Text("Discard") }
+                    Button(onClick = {
+                        repo.save(p.first, p.second)
+                        BulkFetch.markFoundId(context, p.first)
+                        pendingSave = null
+                    }) { Text("Save") }
+                }
+            }
             PlayerTopBar(
                 player,
                 onClose,
@@ -198,13 +228,14 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
                 initialTitle = target.title,
                 initialArtist = target.artist,
                 onSearch = { t, a -> repo.searchManual(t, a) },
-                onUse = { lyrics, save ->
-                    if (save) repo.save(target.id, lyrics)
+                onUse = { lyrics ->
                     picked = target.id to lyrics
+                    pendingSave = target.id to lyrics
                     if (target.id == player.currentMediaId) result = LyricsResult.Found(lyrics)
                     manual = null
                 },
                 onClose = { manual = null },
+                trackLength = formatLength(player.durationMs),
             )
         }
     }

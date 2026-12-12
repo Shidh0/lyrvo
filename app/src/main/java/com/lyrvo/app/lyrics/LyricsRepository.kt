@@ -24,7 +24,7 @@ class LyricsRepository(
     private val app = context.applicationContext
 
     init {
-        MetadataCleaner.extra = AppPrefs.rules(app)
+        MetadataCleaner.noise = AppPrefs.rules(app)
     }
     private val dir = File(context.filesDir, "lyrics").apply { mkdirs() }
 
@@ -214,6 +214,9 @@ class LyricsRepository(
     } catch (e: Exception) {
         false
     }
+
+    /** True if anything is saved for this song, even a partial result. */
+    fun hasSaved(cacheKey: String): Boolean = file(cacheKey).exists()
 
     fun peek(cacheKey: String): Lyrics? = readCache(cacheKey)
 
