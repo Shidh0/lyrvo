@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 
 /** Album art for one song: the picture, a tiny copy for the blurred backdrop, and a colour taken from it. */
 class ArtEntry(val image: ImageBitmap?, val small: ImageBitmap?, val tint: Color, val bytes: Int)
@@ -68,8 +69,9 @@ object ArtLoader {
         return try {
             val raw = decode(context, id, px) ?: return ArtEntry(null, null, EMPTY_TINT, 1)
             val bmp = if (raw.config == Bitmap.Config.HARDWARE) raw.copy(Bitmap.Config.ARGB_8888, false) else raw
-            val small = Bitmap.createScaledBitmap(bmp, 24, 24, true)
-            ArtEntry(bmp.asImageBitmap(), small.asImageBitmap(), tintOf(bmp), bmp.byteCount)
+            // The blurred backdrop is only made for the big sizes; list thumbnails do not need it.
+            val backdrop = if (px >= 300) makeBackdrop(bmp) else null
+            ArtEntry(bmp.asImageBitmap(), backdrop, tintOf(bmp), bmp.byteCount)
         } catch (e: Exception) {
             ArtEntry(null, null, EMPTY_TINT, 1)
         }
@@ -104,6 +106,67 @@ object ArtLoader {
         while (bounds.outWidth / (sample * 2) >= px && bounds.outHeight / (sample * 2) >= px) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }
+
+    /**
+     * A smooth backdrop from the art, like the Better Lyrics theme: heavy blur, a little brighter colours
+     * (saturation 125 %), darker (brightness about 75 %), and a touch of noise so dark gradients do not band.
+     */
+    private fun makeBackdrop(bmp: Bitmap): ImageBitmap {
+        val w = 128
+        val h = 128
+        val tiny = Bitmap.createScaledBitmap(bmp, w, h, true)
+        var px = IntArray(w * h)
+        tiny.getPixels(px, 0, w, 0, 0, w, h)
+        repeat(3) { px = boxBlur(px, w, h, 10) }
+        val noise = Random(7)
+        for (i in px.indices) {
+            val c = px[i]
+            val r = ((c shr 16) and 255).toFloat()
+            val g = ((c shr 8) and 255).toFloat()
+            val b = (c and 255).toFloat()
+            val luma = 0.299f * r + 0.587f * g + 0.114f * b
+            fun adjust(v: Float): Int =
+                (((luma + (v - luma) * 1.25f) * 0.75f) + noise.nextInt(-1, 2)).coerceIn(0f, 255f).toInt()
+            px[i] = (0xFF shl 24) or (adjust(r) shl 16) or (adjust(g) shl 8) or adjust(b)
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+
+    /** One pass of a box blur in both directions; edges repeat. */
+    private fun boxBlur(src: IntArray, w: Int, h: Int, radius: Int): IntArray {
+        val tmp = IntArray(src.size)
+        val out = IntArray(src.size)
+        val n = 2 * radius + 1
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var r = 0
+                var g = 0
+                var b = 0
+                for (k in -radius..radius) {
+                    val c = src[y * w + (x + k).coerceIn(0, w - 1)]
+                    r += (c shr 16) and 255
+                    g += (c shr 8) and 255
+                    b += c and 255
+                }
+                tmp[y * w + x] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            }
+        }
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var r = 0
+                var g = 0
+                var b = 0
+                for (k in -radius..radius) {
+                    val c = tmp[(y + k).coerceIn(0, h - 1) * w + x]
+                    r += (c shr 16) and 255
+                    g += (c shr 8) and 255
+                    b += c and 255
+                }
+                out[y * w + x] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            }
+        }
+        return out
     }
 
     /** A rich, fairly dark colour from the average of the picture, used behind the player. */
@@ -175,9 +238,9 @@ fun ArtBackground(songId: String?, modifier: Modifier = Modifier) {
     val entry = rememberArt(songId, 320)
     val tint by animateColorAsState(entry?.tint ?: Color(0xFF202020), tween(700), label = "artTint")
     Box(modifier.background(Color.Black)) {
-        Crossfade(targetState = entry?.small, animationSpec = tween(700), label = "artBackdrop") { small ->
+        Crossfade(targetState = entry?.small, animationSpec = tween(1500), label = "artBackdrop") { small ->
             if (small != null) {
-                // A 24 px copy stretched over the screen is a cheap blur that works on every Android version.
+                // A 128 px copy, already blurred, stretched over the screen: smooth on every Android version.
                 Image(
                     bitmap = small,
                     contentDescription = null,
@@ -193,9 +256,9 @@ fun ArtBackground(songId: String?, modifier: Modifier = Modifier) {
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        tint.copy(alpha = 0.55f),
-                        Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.9f),
+                        tint.copy(alpha = 0.18f),
+                        Color.Black.copy(alpha = 0.3f),
+                        Color.Black.copy(alpha = 0.62f),
                     ),
                 ),
             ),

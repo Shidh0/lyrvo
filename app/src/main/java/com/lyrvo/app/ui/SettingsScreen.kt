@@ -139,6 +139,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
     var fxBlur by remember { mutableStateOf(AppPrefs.lyricBlur(context)) }
     var fxMotion by remember { mutableStateOf(AppPrefs.lyricMotion(context)) }
     var fxBackdrop by remember { mutableStateOf(AppPrefs.artBackdrop(context)) }
+    var gapSec by remember { mutableStateOf(AppPrefs.gapSeconds(context)) }
     var globalMs by remember { mutableStateOf(AppPrefs.globalOffset(context)) }
     var rules by remember { mutableStateOf(AppPrefs.rulesText(context)) }
     var manualSong by remember { mutableStateOf<com.lyrvo.app.Song?>(null) }
@@ -374,6 +375,10 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                             Switch(checked = keepOn, onCheckedChange = { keepOn = it; AppPrefs.setKeepScreenOn(context, it) })
                         }
                         Text("Player look (turn these off if the phone feels slow)", style = MaterialTheme.typography.bodyMedium)
+                        Text("Three dots for silent parts longer than", style = MaterialTheme.typography.bodyMedium)
+                        Choices(listOf("Off" to 0, "3 s" to 3, "4 s" to 4, "6 s" to 6, "8 s" to 8), gapSec) {
+                            gapSec = it; AppPrefs.setGapSeconds(context, it)
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Album-art backdrop", Modifier.weight(1f))
                             Switch(checked = fxBackdrop, onCheckedChange = { fxBackdrop = it; AppPrefs.setArtBackdrop(context, it) })

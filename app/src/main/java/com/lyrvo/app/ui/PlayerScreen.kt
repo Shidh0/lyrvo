@@ -332,7 +332,10 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
     val lines = remember(extras.lines, offsetMs) { extras.lines.shifted(-offsetMs.toLong()) }
     // Position is only read inside derivedStateOf, so the screen recomposes
     // when the current line changes, not on every position tick.
-    val currentIndex by remember(lines) { derivedStateOf { indexFor(lines, position) } }
+    // Silent parts longer than the chosen number of seconds become a row of three dots.
+    val gapSeconds = remember { AppPrefs.gapSeconds(fxContext) }
+    val rows = remember(lines, gapSeconds) { buildRows(lines, gapSeconds) }
+    val currentIndex by remember(rows) { derivedStateOf { rowIndexFor(rows, position) } }
 
     val listState = rememberLazyListState()
     var firstScroll by remember(lyrics) { mutableStateOf(true) }
@@ -354,22 +357,34 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                 contentPadding = PaddingValues(
                     start = 24.dp,
                     end = 24.dp,
-                    top = maxHeight * 0.3f,
+                    top = maxHeight * 0.18f,
                     bottom = maxHeight * 0.6f,
                 ),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                itemsIndexed(lines) { index, line ->
-                    LyricItem(
-                        line,
-                        active = index == currentIndex,
-                        distance = if (currentIndex < 0) index + 1 else abs(index - currentIndex),
-                        blurEnabled = blurOn,
-                        motionEnabled = motionOn,
-                        player = player,
-                        showRoman = extras.showRoman,
-                        showTranslation = extras.showTranslation,
-                    ) { player.seekTo(line.timeMs) }
+                itemsIndexed(rows) { index, row ->
+                    val line = row.line
+                    if (line != null) {
+                        LyricItem(
+                            line,
+                            active = index == currentIndex,
+                            distance = if (currentIndex < 0) index + 1 else abs(index - currentIndex),
+                            blurEnabled = blurOn,
+                            motionEnabled = motionOn,
+                            player = player,
+                            showRoman = extras.showRoman,
+                            showTranslation = extras.showTranslation,
+                        ) { player.seekTo(line.timeMs) }
+                    } else {
+                        GapItem(
+                            startMs = row.startMs,
+                            endMs = row.endMs,
+                            active = index == currentIndex,
+                            done = index < currentIndex,
+                            motionEnabled = motionOn,
+                            player = player,
+                        )
+                    }
                 }
                 item {
                     Text(
@@ -500,23 +515,6 @@ private fun SeekBar(player: PlayerConnection) {
         Text(formatTime((dragging?.times(duration))?.toLong() ?: position), style = MaterialTheme.typography.bodySmall)
         Text(formatTime(player.durationMs), style = MaterialTheme.typography.bodySmall)
     }
-}
-
-/** Index of the last line whose timestamp is <= pos, or -1 before the first line. */
-private fun indexFor(lines: List<LyricLine>, pos: Long): Int {
-    var lo = 0
-    var hi = lines.lastIndex
-    var ans = -1
-    while (lo <= hi) {
-        val mid = (lo + hi) ushr 1
-        if (lines[mid].timeMs <= pos) {
-            ans = mid
-            lo = mid + 1
-        } else {
-            hi = mid - 1
-        }
-    }
-    return ans
 }
 
 private fun formatTime(ms: Long): String {

@@ -19,6 +19,10 @@ object AppPrefs {
     fun artBackdrop(c: Context) = p(c).getBoolean("art_backdrop", true)
     fun setArtBackdrop(c: Context, v: Boolean) = p(c).edit().putBoolean("art_backdrop", v).apply()
 
+    /** Silent parts at least this many seconds long show three dots; 0 turns the dots off. */
+    fun gapSeconds(c: Context) = p(c).getInt("gap_seconds", 4)
+    fun setGapSeconds(c: Context, v: Int) = p(c).edit().putInt("gap_seconds", v).apply()
+
     fun textScale(c: Context) = p(c).getFloat("text_scale", 1f)
     fun setTextScale(c: Context, v: Float) = p(c).edit().putFloat("text_scale", v).apply()
 
