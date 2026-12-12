@@ -46,23 +46,27 @@ object LyricsFolder {
     }
 
     /** The exact saved entry and offset from a Lyrvo backup file, or null. Never throws. */
-    fun findBackup(c: Context, title: String, artist: String): Pair<String, Int>? = try {
+    fun findBackup(c: Context, title: String, artist: String): Pair<String, Int>? {
         if (!importOn(c)) return null
+        return try {
         val o = JSONObject(readFile(c, backupName(title, artist.takeIf { it != "Unknown artist" }.orEmpty())) ?: return null)
         o.getJSONObject("entry").toString() to o.optInt("offsetMs", 0)
     } catch (e: Exception) {
         null
     }
+    }
 
     /** Lyrics from an exported .lrc file for this song, or null. Never throws. */
-    fun find(c: Context, title: String, artist: String): Lyrics? = try {
+    fun find(c: Context, title: String, artist: String): Lyrics? {
         if (!importOn(c)) return null
+        return try {
         val raw = readFile(c, fileName(title, artist.takeIf { it != "Unknown artist" }.orEmpty())) ?: return null
         val source = Regex("""\[by:Lyrics from (.+?), exported with Lyrvo]""").find(raw)?.groupValues?.get(1)
         val format = if (EnhancedLrcParser.hasWordTags(raw)) LyricsFormat.ENHANCED_LRC else LyricsFormat.LRC
         buildLyrics(raw, format, Attribution(source ?: "Imported file", null))
     } catch (e: Exception) {
         null
+    }
     }
 
     /**

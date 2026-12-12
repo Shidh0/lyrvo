@@ -8,9 +8,8 @@ import com.atilika.kuromoji.dict.ConnectionCosts
 import com.atilika.kuromoji.dict.InsertedDictionary
 import com.atilika.kuromoji.dict.TokenInfoDictionary
 import com.atilika.kuromoji.dict.UnknownDictionary
-import com.atilika.kuromoji.fst.FST
 import com.atilika.kuromoji.ipadic.Tokenizer
-import com.atilika.kuromoji.ipadic.compile.DictionaryEntry
+import com.atilika.kuromoji.trie.DoubleArrayTrie
 import com.atilika.kuromoji.util.ResourceResolver
 import java.io.File
 import java.io.FileNotFoundException
@@ -41,7 +40,7 @@ object PhoneRomanizer {
                 f.inputStream()
             }
             try {
-                fst = FST.newInstance(resolver)
+                doubleArrayTrie = DoubleArrayTrie.newInstance(resolver)
                 connectionCosts = ConnectionCosts.newInstance(resolver)
                 tokenInfoDictionary = TokenInfoDictionary.newInstance(resolver)
                 characterDefinitions = CharacterDefinitions.newInstance(resolver)
