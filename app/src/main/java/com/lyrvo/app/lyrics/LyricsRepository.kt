@@ -1,5 +1,6 @@
 package com.lyrvo.app.lyrics
 
+import com.lyrvo.app.AppPrefs
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,10 @@ class LyricsRepository(
     private val registry: ProviderRegistry,
 ) {
     private val app = context.applicationContext
+
+    init {
+        MetadataCleaner.extra = AppPrefs.rules(app)
+    }
     private val dir = File(context.filesDir, "lyrics").apply { mkdirs() }
 
     suspend fun load(cacheKey: String, query: TrackQuery): LyricsResult =
@@ -62,9 +67,22 @@ class LyricsRepository(
                     LyricsResult.Found(found, reports)
                 }
                 sawError -> LyricsResult.Error(query, reports)
-                else -> LyricsResult.NotFound(query, reports)
+                else -> titleOnlyFallback(cacheKey, query, reports)
             }
         }
+
+    /** Last try when everything failed: ask without the artist (the duration still has to fit). */
+    private suspend fun titleOnlyFallback(cacheKey: String, query: TrackQuery, reports: List<ProviderReport>): LyricsResult {
+        val artist = MetadataCleaner.cleanArtist(query.artist)
+        val title = MetadataCleaner.cleanTitle(query.title, artist)
+        if (query.artist.isBlank() || title.isBlank()) return LyricsResult.NotFound(query, reports)
+        val variant = listOf(Variant("title only", TrackQuery(title, "", "", query.durationSec)))
+        val outcomes = coroutineScope { registry.active().map { p -> async { queryProvider(p, variant) } }.awaitAll() }
+        val hit = outcomes.mapNotNull { it.lyrics }.maxByOrNull { rank(it) }
+        if (hit == null) return LyricsResult.NotFound(query, reports)
+        writeCache(cacheKey, hit, complete = true)
+        return LyricsResult.Found(hit, reports + outcomes.map { it.report })
+    }
 
     private class Attempt(val variant: Variant, val lyrics: Lyrics?, val error: Exception?)
     private class ProviderOutcome(val lyrics: Lyrics?, val report: ProviderReport)

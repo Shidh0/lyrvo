@@ -16,6 +16,13 @@ object LibraryPrefs {
         prefs(context).edit().putStringSet("hidden_folders", set).apply()
     }
 
+    /** Songs shorter than this many seconds are left out (0 = keep everything). */
+    fun minSeconds(context: Context): Int = prefs(context).getInt("min_seconds", 30)
+
+    fun setMinSeconds(context: Context, seconds: Int) {
+        prefs(context).edit().putInt("min_seconds", seconds).apply()
+    }
+
     fun showFolder(context: Context): Boolean = prefs(context).getBoolean("show_folder", true)
 
     fun setShowFolder(context: Context, on: Boolean) {

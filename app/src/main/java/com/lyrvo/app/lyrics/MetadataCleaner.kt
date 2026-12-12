@@ -43,8 +43,12 @@ object MetadataCleaner {
     )
     private val WS = Regex("\\s+")
 
+    /** Extra rules from Settings, applied before the built-in ones. */
+    @Volatile var extra: List<Regex> = emptyList()
+
     fun cleanTitle(title: String, artist: String = ""): String {
         var t = title.trim()
+        for (re in extra) t = re.replace(t, "")
         if (t.none { it.isWhitespace() } && t.contains('_')) t = t.replace('_', ' ')
         var changed = true
         var guard = 0

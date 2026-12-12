@@ -1,5 +1,6 @@
 package com.lyrvo.app.lyrics
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,8 +20,8 @@ object BulkFetch {
         val found: Int,
         /** Songs that could not be checked (no network, source error). */
         val failed: Int,
-        /** "Title - Artist" of songs no source had. */
-        val notFound: List<String>,
+        /** Songs no source had. Remembered between runs so they are not asked again by default. */
+        val notFound: List<Song>,
         val running: Boolean,
     )
 
@@ -30,14 +31,31 @@ object BulkFetch {
     private var job: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun start(repo: LyricsRepository, songs: List<Song>) {
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("bulk_fetch", Context.MODE_PRIVATE)
+    private fun missedIds(c: Context): MutableSet<String> =
+        prefs(c).getStringSet("missed", null)?.toMutableSet() ?: mutableSetOf()
+    private fun saveMissed(c: Context, ids: Set<String>) = prefs(c).edit().putStringSet("missed", ids).apply()
+
+    /** After the user finds lyrics for a song by hand. */
+    fun markFound(c: Context, song: Song) {
+        val ids = missedIds(c)
+        ids.remove(song.id.toString())
+        saveMissed(c, ids)
+        progress = progress?.copy(notFound = progress?.notFound.orEmpty().filter { it.id != song.id })
+    }
+
+    /** Only songs without saved lyrics are asked; earlier misses are skipped unless [retryMissed]. */
+    fun start(c: Context, repo: LyricsRepository, songs: List<Song>, retryMissed: Boolean = false) {
         if (job?.isActive == true) return
         job = scope.launch {
-            val todo = songs.filter { repo.peek(it.id.toString()) == null }
+            val missed = missedIds(c)
+            val todo = songs.filter {
+                repo.peek(it.id.toString()) == null && (retryMissed || it.id.toString() !in missed)
+            }
+            fun known() = songs.filter { it.id.toString() in missed && repo.peek(it.id.toString()) == null }
             var found = 0
             var failed = 0
-            val missing = ArrayList<String>()
-            progress = Progress(0, todo.size, 0, 0, emptyList(), true)
+            progress = Progress(0, todo.size, 0, 0, known(), true)
             for ((i, song) in todo.withIndex()) {
                 ensureActive()
                 val query = TrackQuery(
@@ -47,13 +65,14 @@ object BulkFetch {
                     durationSec = (song.durationMs / 1000).toInt(),
                 )
                 when (repo.load(song.id.toString(), query)) {
-                    is LyricsResult.Found -> found++
-                    is LyricsResult.NotFound -> missing += "${song.title} - ${song.artist}"
+                    is LyricsResult.Found -> { found++; missed.remove(song.id.toString()) }
+                    is LyricsResult.NotFound -> missed.add(song.id.toString())
                     else -> failed++
                 }
-                progress = Progress(i + 1, todo.size, found, failed, missing.toList(), true)
+                progress = Progress(i + 1, todo.size, found, failed, known(), true)
             }
-            progress = progress?.copy(running = false)
+            saveMissed(c, missed)
+            progress = progress?.copy(notFound = known(), running = false)
         }
     }
 

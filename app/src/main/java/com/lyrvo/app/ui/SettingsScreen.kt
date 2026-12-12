@@ -1,5 +1,12 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.lyrvo.app.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import com.lyrvo.app.AppPrefs
+import com.lyrvo.app.lyrics.MetadataCleaner
 import com.lyrvo.app.lyrics.BulkFetch
 import com.lyrvo.app.lyrics.DictionaryPack
 import android.content.Intent
@@ -124,14 +131,43 @@ fun SettingsScreen(onClose: () -> Unit) {
         }
     }
     var showMissing by remember { mutableStateOf(false) }
+    var minSec by remember { mutableStateOf(LibraryPrefs.minSeconds(context)) }
+    var textPct by remember { mutableStateOf((AppPrefs.textScale(context) * 100).toInt()) }
+    var keepOn by remember { mutableStateOf(AppPrefs.keepScreenOn(context)) }
+    var globalMs by remember { mutableStateOf(AppPrefs.globalOffset(context)) }
+    var rules by remember { mutableStateOf(AppPrefs.rulesText(context)) }
+    var manualSong by remember { mutableStateOf<com.lyrvo.app.Song?>(null) }
+    manualSong?.let { song ->
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { manualSong = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ManualSearchScreen(
+                initialTitle = song.title,
+                initialArtist = song.artist.takeIf { it != "Unknown artist" }.orEmpty(),
+                onSearch = { t, a -> lyricsRepo.searchManual(t, a) },
+                onUse = { lyrics, _ ->
+                    lyricsRepo.save(song.id.toString(), lyrics)
+                    BulkFetch.markFound(context, song)
+                    manualSong = null
+                    showMissing = true
+                },
+                onClose = { manualSong = null; showMissing = true },
+            )
+        }
+    }
     if (showMissing) AlertDialog(
         onDismissRequest = { showMissing = false },
         title = { Text("Not found") },
         text = {
             Column {
-                Text("No source had these. Open each song and use Search manually.", style = MaterialTheme.typography.bodySmall)
+                Text("No source had these. Tap a song to search for it by hand.", style = MaterialTheme.typography.bodySmall)
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.padding(top = 8.dp)) {
-                    items(BulkFetch.progress?.notFound.orEmpty()) { Text(it, Modifier.padding(vertical = 2.dp)) }
+                    items(BulkFetch.progress?.notFound.orEmpty()) { song ->
+                        TextButton(onClick = { showMissing = false; manualSong = song }) {
+                            Text("${song.title} - ${song.artist}")
+                        }
+                    }
                 }
             }
         },
@@ -304,6 +340,43 @@ fun SettingsScreen(onClose: () -> Unit) {
                 }
 
                 // ---- About
+                item(key = "h-more") { SectionTitle("Library and lyrics screen") }
+                item(key = "more") {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        Text("Hide songs shorter than", style = MaterialTheme.typography.bodyMedium)
+                        Choices(listOf("Off" to 0, "15 s" to 15, "30 s" to 30, "1 min" to 60, "2 min" to 120), minSec) {
+                            minSec = it; LibraryPrefs.setMinSeconds(context, it)
+                        }
+                        Text("Lyrics text size", style = MaterialTheme.typography.bodyMedium)
+                        Choices(listOf("Small" to 85, "Normal" to 100, "Large" to 120, "Huge" to 140), textPct) {
+                            textPct = it; AppPrefs.setTextScale(context, it / 100f)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Keep the screen on while lyrics are open", Modifier.weight(1f))
+                            Switch(checked = keepOn, onCheckedChange = { keepOn = it; AppPrefs.setKeepScreenOn(context, it) })
+                        }
+                        Text(
+                            "Timing for all songs: %+.1f s (add to each song's own offset)".format(globalMs / 1000f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { globalMs -= 100; AppPrefs.setGlobalOffset(context, globalMs) }) { Text("Later") }
+                            OutlinedButton(onClick = { globalMs = 0; AppPrefs.setGlobalOffset(context, 0) }) { Text("Reset") }
+                            OutlinedButton(onClick = { globalMs += 100; AppPrefs.setGlobalOffset(context, globalMs) }) { Text("Earlier") }
+                        }
+                        Text("Extra title cleaning rules (one regular expression per line, matches are removed)", style = MaterialTheme.typography.bodyMedium)
+                        androidx.compose.material3.OutlinedTextField(
+                            value = rules,
+                            onValueChange = {
+                                rules = it
+                                AppPrefs.setRulesText(context, it)
+                                MetadataCleaner.extra = AppPrefs.rules(context)
+                            },
+                            placeholder = { Text("""\s*\(live\)""") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 item(key = "h-saved") { SectionTitle("Saved lyrics") }
                 item(key = "saved") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -317,15 +390,22 @@ fun SettingsScreen(onClose: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         OutlinedButton(onClick = { confirmClear = true }) { Text("Clear saved lyrics") }
+                        OutlinedButton(onClick = {
+                            java.io.File(context.filesDir, "translations").deleteRecursively()
+                            Toast.makeText(context, "Saved translations cleared", Toast.LENGTH_SHORT).show()
+                        }) { Text("Clear saved translations") }
                         val bulk = BulkFetch.progress
                         OutlinedButton(
                             enabled = bulk?.running != true,
                             onClick = {
                                 scope.launch {
                                     val songs = withContext(Dispatchers.IO) {
-                                        SongRepository.loadSongs(context).filter { it.folder !in LibraryPrefs.hiddenFolders(context) }
+                                        SongRepository.loadSongs(context).filter {
+                                            it.folder !in LibraryPrefs.hiddenFolders(context) &&
+                                                it.durationMs >= LibraryPrefs.minSeconds(context) * 1000L
+                                        }
                                     }
-                                    BulkFetch.start(lyricsRepo, songs)
+                                    BulkFetch.start(context, lyricsRepo, songs)
                                 }
                             },
                         ) { Text("Download lyrics for all songs without any") }
@@ -338,6 +418,17 @@ fun SettingsScreen(onClose: () -> Unit) {
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (bulk.running) OutlinedButton(onClick = { BulkFetch.cancel() }) { Text("Stop") }
+                                if (!bulk.running) OutlinedButton(onClick = {
+                                    scope.launch {
+                                        val songs = withContext(Dispatchers.IO) {
+                                            SongRepository.loadSongs(context).filter {
+                                                it.folder !in LibraryPrefs.hiddenFolders(context) &&
+                                                    it.durationMs >= LibraryPrefs.minSeconds(context) * 1000L
+                                            }
+                                        }
+                                        BulkFetch.start(context, lyricsRepo, songs, retryMissed = true)
+                                    }
+                                }) { Text("Retry not found") }
                                 if (bulk.notFound.isNotEmpty()) {
                                     OutlinedButton(onClick = { showMissing = true }) { Text("Show songs not found") }
                                 }
@@ -476,5 +567,18 @@ private fun AboutBlock(version: String) {
             color = muted,
             modifier = Modifier.padding(top = 12.dp, bottom = 24.dp),
         )
+    }
+}
+
+/** A row of chips to pick one value; scrolls sideways if it does not fit. */
+@Composable
+private fun Choices(options: List<Pair<String, Int>>, selected: Int, onPick: (Int) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (label, value) ->
+            FilterChip(selected = selected == value, onClick = { onPick(value) }, label = { Text(label) })
+        }
     }
 }

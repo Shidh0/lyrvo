@@ -37,6 +37,11 @@ class PlayerConnection(private val context: Context) {
 
     private val last = context.getSharedPreferences("last_played", Context.MODE_PRIVATE)
 
+    var shuffle by mutableStateOf(false)
+        private set
+    var repeatMode by mutableStateOf(Player.REPEAT_MODE_OFF)
+        private set
+
     var album by mutableStateOf("")
     var seekTick by mutableStateOf(0)
 
@@ -45,6 +50,8 @@ class PlayerConnection(private val context: Context) {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = sync()
         override fun onPlaybackStateChanged(playbackState: Int) = sync()
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = sync()
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = sync()
+        override fun onRepeatModeChanged(repeatMode: Int) = sync()
     }
 
     fun connect() {
@@ -78,6 +85,8 @@ class PlayerConnection(private val context: Context) {
         album = item?.mediaMetadata?.albumTitle?.toString().orEmpty()
         durationMs = c.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         isPlaying = c.isPlaying
+        shuffle = c.shuffleModeEnabled
+        repeatMode = c.repeatMode
         saveLast(force = false)
     }
 
@@ -113,6 +122,16 @@ class PlayerConnection(private val context: Context) {
         if (c.isPlaying) c.pause() else c.play()
     }
 
+    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+    fun cycleRepeat() {
+        controller?.let {
+            it.repeatMode = when (it.repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+        }
+    }
     fun next() { controller?.seekToNext() }
     fun previous() { controller?.seekToPrevious() }
     fun seekTo(ms: Long) { controller?.seekTo(ms); seekTick++ }

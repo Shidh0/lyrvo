@@ -101,7 +101,10 @@ fun LibraryScreen(
     // Settings can hide folders or turn folder names on; refreshKey changes when it closes.
     val hidden = remember(refreshKey) { LibraryPrefs.hiddenFolders(context) }
     val showFolder = remember(refreshKey) { LibraryPrefs.showFolder(context) }
-    val visible = remember(songs, hidden) { songs?.filter { it.folder !in hidden } }
+    val minSec = remember(refreshKey) { LibraryPrefs.minSeconds(context) }
+    val visible = remember(songs, hidden, minSec) {
+        songs?.filter { it.folder !in hidden && it.durationMs >= minSec * 1000L }
+    }
     LaunchedEffect(visible, player.connected) { visible?.let { player.restoreLast(it) } }
     val shown = remember(visible, search) { visible?.let { filterSongs(it, search) } }
 

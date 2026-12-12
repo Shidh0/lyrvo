@@ -1,5 +1,15 @@
 package com.lyrvo.app.ui
 
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
+import androidx.media3.common.Player
+import com.lyrvo.app.AppPrefs
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.withStarted
 import android.widget.Toast
@@ -90,6 +100,12 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
     var result by remember { mutableStateOf<LyricsResult?>(null) }
     var showTiming by remember(mediaId) { mutableStateOf(false) }
     // Per-song lyrics timing; positive shows the lyrics earlier.
+    val globalOffset = remember { AppPrefs.globalOffset(context) }
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        view.keepScreenOn = AppPrefs.keepScreenOn(context)
+        onDispose { view.keepScreenOn = false }
+    }
     var pendingExport by remember { mutableStateOf<String?>(null) }
     val saver = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -150,7 +166,12 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (val r = result) {
                     null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    is LyricsResult.Found -> LyricsView(r.lyrics, player, offsetMs)
+                    is LyricsResult.Found -> {
+                        val d = LocalDensity.current
+                        CompositionLocalProvider(
+                            LocalDensity provides Density(d.density, d.fontScale * AppPrefs.textScale(context)),
+                        ) { LyricsView(r.lyrics, player, offsetMs + globalOffset) }
+                    }
                     is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { picked = null; retry++ }, onSearch = openManual)
                     is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = { picked = null; retry++ }, onSearch = openManual)
                 }
@@ -164,7 +185,7 @@ fun PlayerScreen(player: PlayerConnection, onClose: () -> Unit) {
                     (result as? LyricsResult.Found)?.let { found ->
                         pendingExport = LrcExport.build(
                             player.title, player.artist.takeIf { it != "Unknown artist" }.orEmpty(),
-                            found.lyrics.lines.shifted(-offsetMs.toLong()), word, found.lyrics.source,
+                            found.lyrics.lines.shifted(-(offsetMs + globalOffset).toLong()), word, found.lyrics.source,
                         )
                         saver.launch("${player.title} - ${player.artist}".replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".lrc")
                     }
@@ -371,6 +392,13 @@ private fun Controls(player: PlayerConnection) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconButton(onClick = { player.toggleShuffle() }) {
+                Icon(
+                    Icons.Rounded.Shuffle, contentDescription = "Shuffle",
+                    tint = if (player.shuffle) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                )
+            }
             IconButton(onClick = { player.previous() }, modifier = Modifier.size(56.dp)) {
                 Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
             }
@@ -383,6 +411,14 @@ private fun Controls(player: PlayerConnection) {
             }
             IconButton(onClick = { player.next() }, modifier = Modifier.size(56.dp)) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
+            }
+            IconButton(onClick = { player.cycleRepeat() }) {
+                Icon(
+                    if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    contentDescription = "Repeat",
+                    tint = if (player.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                )
             }
         }
     }
