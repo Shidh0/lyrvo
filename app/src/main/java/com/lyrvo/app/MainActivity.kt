@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        PlaylistStore.init(applicationContext)
         player = PlayerConnection(applicationContext)
         player.connect()
 

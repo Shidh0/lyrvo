@@ -44,6 +44,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.lyrvo.app.PlaylistStore
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -109,6 +113,10 @@ fun LibraryScreen(
     var search by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var openAlbumKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var openPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
+    var nameRequest by remember { mutableStateOf<NameRequest?>(null) }
+    var deleteTarget by remember { mutableStateOf<PlaylistView?>(null) }
+    var addTarget by remember { mutableStateOf<Song?>(null) }
     val focus = LocalFocusManager.current
     BackHandler(enabled = search.isNotEmpty()) {
         search = ""
@@ -128,13 +136,33 @@ fun LibraryScreen(
     val openAlbum = albums?.firstOrNull { it.key == openAlbumKey }
     BackHandler(enabled = openAlbum != null) { openAlbumKey = null }
 
+    // Favourites and playlists: saved ids, resolved to the songs that are in the library right now.
+    val byId = remember(visible) { visible.orEmpty().associateBy { it.id } }
+    val saved = PlaylistStore.data
+    val favView = PlaylistView(FAVORITES_ID, "Favourites", saved.favorites.mapNotNull { byId[it] }, true)
+    val listViews = saved.lists.map { pl ->
+        PlaylistView(pl.id, pl.name, pl.songIds.mapNotNull { byId[it] }, false)
+    }
+    val openList = when (openPlaylistId) {
+        null -> null
+        FAVORITES_ID -> favView
+        else -> listViews.firstOrNull { it.id == openPlaylistId }
+    }
+    BackHandler(enabled = openList != null) { openPlaylistId = null }
+    val songActions = SongActions(onAddToPlaylist = { addTarget = it })
+    val listActions = SongActions(
+        onAddToPlaylist = { addTarget = it },
+        removeLabel = "Remove from playlist",
+        onRemove = { song -> openList?.let { PlaylistStore.removeSong(it.id, song.id) } },
+    )
+
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.systemBarsPadding().imePadding()) {
             val list = visible
             Header(count = list?.size, onSettings = onOpenSettings)
-            if (!list.isNullOrEmpty() && openAlbum == null) {
+            if (!list.isNullOrEmpty() && openAlbum == null && openList == null) {
                 TabChips(tab) { tab = it }
-                SearchBar(search, onChange = { search = it })
+                if (tab != 2) SearchBar(search, onChange = { search = it })
             }
             Box(Modifier.weight(1f)) {
                 when {
@@ -149,11 +177,30 @@ fun LibraryScreen(
                         )
                     }
                     openAlbum != null -> AlbumDetail(
-                        openAlbum, player.currentMediaId, showFolder,
+                        openAlbum, player.currentMediaId, showFolder, songActions,
                         onBack = { openAlbumKey = null },
                     ) { index ->
                         player.playQueue(openAlbum.songs, index)
                     }
+                    openList != null -> PlaylistDetail(
+                        openList, player.currentMediaId, showFolder,
+                        if (openList.isFavorites) songActions else listActions,
+                        onBack = { openPlaylistId = null },
+                    ) { index ->
+                        player.playQueue(openList.songs, index)
+                    }
+                    tab == 2 -> PlaylistsTab(
+                        favorites = favView,
+                        lists = listViews,
+                        onOpen = { openPlaylistId = it.id },
+                        onNew = {
+                            nameRequest = NameRequest("New playlist", "") { name -> PlaylistStore.create(name) }
+                        },
+                        onRename = { pv ->
+                            nameRequest = NameRequest("Rename playlist", pv.name) { name -> PlaylistStore.rename(pv.id, name) }
+                        },
+                        onDelete = { deleteTarget = it },
+                    )
                     tab == 1 -> {
                         val found = shownAlbums.orEmpty()
                         if (found.isEmpty()) {
@@ -171,7 +218,7 @@ fun LibraryScreen(
                                 Text("No songs match your search")
                             }
                         } else {
-                            SongList(found, player.currentMediaId, showFolder) { index ->
+                            SongList(found, player.currentMediaId, showFolder, songActions) { index ->
                                 focus.clearFocus()
                                 // The queue stays the whole library, starting at the tapped song.
                                 player.playQueue(list, list.indexOf(found[index]))
@@ -182,6 +229,43 @@ fun LibraryScreen(
             }
             if (player.currentMediaId != null) MiniPlayer(player, onOpenPlayer)
         }
+    }
+
+    nameRequest?.let { r ->
+        NameDialog(r.title, r.initial, onDone = { r.onDone(it); nameRequest = null }, onDismiss = { nameRequest = null })
+    }
+    deleteTarget?.let { d ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete \"${d.name}\"?") },
+            text = { Text("The songs stay in your library.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    PlaylistStore.delete(d.id)
+                    if (openPlaylistId == d.id) openPlaylistId = null
+                    deleteTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+        )
+    }
+    addTarget?.let { song ->
+        AddToPlaylistDialog(
+            lists = listViews,
+            onPick = { pv ->
+                PlaylistStore.addSong(pv.id, song.id)
+                Toast.makeText(context, "Added to ${pv.name}", Toast.LENGTH_SHORT).show()
+                addTarget = null
+            },
+            onNew = {
+                addTarget = null
+                nameRequest = NameRequest("New playlist", "") { name ->
+                    val id = PlaylistStore.create(name)
+                    PlaylistStore.addSong(id, song.id)
+                }
+            },
+            onDismiss = { addTarget = null },
+        )
     }
 }
 
@@ -262,17 +346,24 @@ private fun SongList(
     songs: List<Song>,
     playingId: String?,
     showFolder: Boolean,
+    actions: SongActions,
     onClick: (Int) -> Unit,
 ) {
     LazyColumn(Modifier.fillMaxSize()) {
         itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
-            SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder) { onClick(index) }
+            SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder, actions = actions) { onClick(index) }
         }
     }
 }
 
 @Composable
-private fun SongRow(song: Song, isCurrent: Boolean, showFolder: Boolean, onClick: () -> Unit) {
+internal fun SongRow(
+    song: Song,
+    isCurrent: Boolean,
+    showFolder: Boolean,
+    actions: SongActions? = null,
+    onClick: () -> Unit,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -308,6 +399,7 @@ private fun SongRow(song: Song, isCurrent: Boolean, showFolder: Boolean, onClick
                 )
             }
         }
+        if (actions != null) SongMenu(song, actions)
     }
 }
 
@@ -320,6 +412,7 @@ private fun TabChips(tab: Int, onTab: (Int) -> Unit) {
     ) {
         FilterChip(selected = tab == 0, onClick = { onTab(0) }, label = { Text("Songs") })
         FilterChip(selected = tab == 1, onClick = { onTab(1) }, label = { Text("Albums") })
+        FilterChip(selected = tab == 2, onClick = { onTab(2) }, label = { Text("Playlists") })
     }
 }
 
@@ -389,6 +482,7 @@ private fun AlbumDetail(
     album: Album,
     playingId: String?,
     showFolder: Boolean,
+    actions: SongActions,
     onBack: () -> Unit,
     onPlay: (Int) -> Unit,
 ) {
@@ -428,7 +522,7 @@ private fun AlbumDetail(
             }
         }
         itemsIndexed(album.songs, key = { _, s -> s.id }) { index, song ->
-            SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder) { onPlay(index) }
+            SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder, actions = actions) { onPlay(index) }
         }
     }
 }

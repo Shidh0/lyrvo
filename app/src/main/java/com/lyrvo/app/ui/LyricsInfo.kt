@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Timer
@@ -45,6 +47,8 @@ fun PlayerTopBar(
     onClose: () -> Unit,
     onInfo: () -> Unit,
     onTiming: (() -> Unit)? = null,
+    favorite: Boolean = false,
+    onFavorite: (() -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -69,6 +73,14 @@ fun PlayerTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (onFavorite != null) {
+            IconButton(onClick = onFavorite) {
+                Icon(
+                    if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (favorite) "Remove from favourites" else "Add to favourites",
+                )
+            }
         }
         if (onTiming != null) {
             IconButton(onClick = onTiming) {

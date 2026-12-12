@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lyrvo.app.PlayerConnection
+import com.lyrvo.app.PlaylistStore
 import com.lyrvo.app.lyrics.ProviderRegistry
 import com.lyrvo.app.lyrics.LyricLine
 import com.lyrvo.app.lyrics.Lyrics
@@ -186,6 +187,7 @@ fun PlayerScreen(
         MaterialTheme(colorScheme = playerColors(MaterialTheme.colorScheme)) {
         Column(Modifier.systemBarsPadding()) {
             val canTime = (result as? LyricsResult.Found)?.lyrics?.synced == true
+            val favId = mediaId?.toLongOrNull()
             pendingSave?.takeIf { it.first == mediaId }?.let { p ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -205,6 +207,8 @@ fun PlayerScreen(
                 onClose,
                 onInfo = { showInfo = true },
                 onTiming = if (canTime) ({ showTiming = !showTiming }) else null,
+                favorite = favId != null && favId in PlaylistStore.data.favorites,
+                onFavorite = if (favId != null) ({ PlaylistStore.toggleFavorite(favId) }) else null,
             )
             if (canTime && showTiming) TimingBar(offsetMs, changeOffset)
             Box(Modifier.weight(1f).fillMaxWidth()) {
