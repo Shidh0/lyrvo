@@ -3,8 +3,7 @@
 An Android music player for the songs on your phone, with synced lyrics from several online sources or stored locally.
 Lyrics scroll in time with the music and highlight word by word when a source provides that timing.
 
-Made by [Shidh0](https://github.com/Shidh0). Versions are written `major.number` (for example 1.19). Releases stay marked as
-pre-releases on GitHub until the first stable one.
+Made by [Shidh0](https://github.com/Shidh0). Versions are written `major.number` (for example 1.0). Version 1.0 is the first release.
 
 ## Features
 
@@ -78,7 +77,7 @@ Without them, for example in a fork, the APK is signed with the debug key and st
 Never commit a keystore.
 
 Pushing a tag such as `v1.19` (or running `./release.sh`) makes the workflow build the app and publish a GitHub Release
-with the APK. While the file `PRERELEASE` exists in the repository, releases are marked as pre-releases.
+with the APK. To publish a pre-release instead, add a file named `PRERELEASE` to the repository.
 
 ## Built with
 
@@ -89,7 +88,6 @@ Japanese readings use [Kuromoji](https://github.com/atilika/kuromoji) (Apache Li
 
 * More lyric sources
 * More settings
-* A first stable release
 
 ## Contributing
 
