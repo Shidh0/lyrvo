@@ -3,7 +3,8 @@
 An Android music player for the songs on your phone, with synced lyrics from several online sources or stored locally.
 Lyrics scroll in time with the music and highlight word by word when a source provides that timing.
 
-Made by [Shidh0](https://github.com/Shidh0).
+Made by [Shidh0](https://github.com/Shidh0). Versions are written `major.number` (for example 1.19). Releases stay marked as
+pre-releases on GitHub until the first stable one.
 
 ## Features
 
@@ -50,6 +51,8 @@ Lyrvo does not include any lyrics itself.
 
 ## Privacy
 
+Full details: [PRIVACY.md](PRIVACY.md).
+
 - Lyrvo has no account and no analytics.
 - To find lyrics it sends the song title, artist and length to the enabled sources.
 - If you turn on machine translation, the lyric text is sent to Google Translate.
@@ -63,15 +66,19 @@ Needs Android 8.0 (API 26) or newer. Romanization of Chinese and other scripts n
 
 ## Build it yourself
 
-You need Java 17, Gradle 8.9 and the Android SDK (compile SDK 35).
+You need Java 17 and the Android SDK (compile SDK 35). The Gradle wrapper is included.
 
 ```bash
-gradle assembleRelease
+./gradlew assembleRelease
 ```
 
 The release build is signed with a key read from the environment variables `KEYSTORE_PATH`,
-`KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. The GitHub workflow takes them from repository secrets,
-so on a fork without those secrets the signing step fails. Never commit a keystore.
+`KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`. The GitHub workflow takes them from repository secrets.
+Without them, for example in a fork, the APK is signed with the debug key and still builds and installs.
+Never commit a keystore.
+
+Pushing a tag such as `v1.19` (or running `./release.sh`) makes the workflow build the app and publish a GitHub Release
+with the APK. While the file `PRERELEASE` exists in the repository, releases are marked as pre-releases.
 
 ## Built with
 
@@ -82,7 +89,11 @@ Japanese readings use [Kuromoji](https://github.com/atilika/kuromoji) (Apache Li
 
 * More lyric sources
 * More settings
-* A Gradle wrapper
+* A first stable release
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Third-party libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
