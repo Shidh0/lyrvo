@@ -73,6 +73,9 @@ private const val INACTIVE_SCALE = 0.62f
 /** A line comes into focus this long before it is sung ("getting ready"), if the line before it has ended. */
 private const val LEAD_MS = 450L
 
+/** The last line before a silent part stays in focus this long after it ends, before the dots take over. */
+private const val LINGER_MS = 1200L
+
 /**
  * A row of the lyric list: a line, or (when [line] is null) a silent part shown as three dots.
  * [startMs] is when the row becomes the current one; for a line that is a little before it is sung.
@@ -102,7 +105,7 @@ fun buildRows(lines: List<LyricLine>, gapSeconds: Int): List<LyricRow> {
         if (showGaps && line.text.isBlank() && line.words.isEmpty()) {
             // An empty line marks a silent part that lasts until the next line.
             if (next != null && next - line.timeMs >= gapMs) {
-                val g = gapRow(maxOf(boundary, line.timeMs), next)
+                val g = gapRow(maxOf(boundary, line.timeMs) + LINGER_MS, next)
                 rows += g
                 boundary = g.endMs
             }
@@ -112,7 +115,7 @@ fun buildRows(lines: List<LyricLine>, gapSeconds: Int): List<LyricRow> {
         val end = lineEnd(line, next ?: Long.MAX_VALUE)
         boundary = end
         if (showGaps && next != null && next - end >= gapMs) {
-            val g = gapRow(end, next)
+            val g = gapRow(end + LINGER_MS, next)
             rows += g
             boundary = g.endMs
         }
@@ -203,7 +206,7 @@ fun LyricItem(
         label = "lineFade",
     )
     val blurRadius by animateDpAsState(
-        if (active || !blurEnabled) 0.dp else (distance.coerceIn(1, 4) * 1.2f).dp,
+        if (active || !blurEnabled) 0.dp else (distance.coerceIn(1, 4) * 1.5f).dp,
         label = "lineBlur",
     )
     Column(
@@ -223,13 +226,13 @@ fun LyricItem(
         val big = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
         // Lines with word timing are laid out the same way whether they are current or not.
         if (line.words.isNotEmpty()) {
-            WordLine(line.words, big, position, alignEnd)
+            WordLine(line.words, big, position, alignEnd, ripple = true)
         } else {
             LineText(line, active, alignEnd)
         }
         if (showRoman) {
             if (line.romanWords.isNotEmpty()) {
-                WordLine(line.romanWords, MaterialTheme.typography.titleLarge, position, alignEnd)
+                WordLine(line.romanWords, MaterialTheme.typography.titleLarge, position, alignEnd, ripple = true)
             } else {
                 line.romanization?.let { SubLine(it, active, alignEnd, boxed = true) }
             }
@@ -356,29 +359,35 @@ private fun LineText(line: LyricLine, active: Boolean, alignEnd: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WordLine(words: List<Word>, style: TextStyle, position: State<Long>?, alignEnd: Boolean) {
+private fun WordLine(words: List<Word>, style: TextStyle, position: State<Long>?, alignEnd: Boolean, ripple: Boolean) {
     FlowRow(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
     ) {
         words.forEachIndexed { i, word ->
-            val end = when {
-                word.endMs > word.startMs -> word.endMs
-                else -> words.getOrNull(i + 1)?.startMs ?: (word.startMs + 400)
+            val next = words.getOrNull(i + 1)
+            val own = if (word.endMs > word.startMs) word.endMs else word.startMs + 400L
+            // The sweep runs on until the next word starts when that is soon, so it keeps moving across
+            // the line instead of filling a word at once and then waiting. A last word, or one followed
+            // by a long pause, keeps its own length (at least a third of a second).
+            val end = if (next != null && next.startMs > word.startMs && next.startMs - word.startMs <= 2500L) {
+                maxOf(own, next.startMs)
+            } else {
+                maxOf(own, word.startMs + 350L)
             }
-            TimedWord(word, end, style, position)
+            TimedWord(word, end, style, position, ripple)
         }
     }
 }
 
 /** A word: plain dim text when its line is not being sung, otherwise the sweeping, glowing [LitWord]. */
 @Composable
-private fun TimedWord(word: Word, endMs: Long, style: TextStyle, position: State<Long>?) {
+private fun TimedWord(word: Word, endMs: Long, style: TextStyle, position: State<Long>?, ripple: Boolean) {
     val text = word.text.replace(' ', '\u00A0') // keep trailing spaces from collapsing
     if (position == null) {
         Text(text, style = style, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
     } else {
-        LitWord(word, endMs, text, style, position)
+        LitWord(word, endMs, text, style, position, ripple)
     }
 }
 
@@ -388,15 +397,16 @@ private fun TimedWord(word: Word, endMs: Long, style: TextStyle, position: State
  * like in Better Lyrics; a long word glows more and its letters ripple up and down while it is sung.
  */
 @Composable
-private fun LitWord(word: Word, endMs: Long, text: String, style: TextStyle, position: State<Long>) {
+private fun LitWord(word: Word, endMs: Long, text: String, style: TextStyle, position: State<Long>, allowRipple: Boolean) {
     val lit = MaterialTheme.colorScheme.primary
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     val length = (endMs - word.startMs).coerceAtLeast(1L)
     val longWord = length >= 1000L
     val glowStyle = style.copy(
         shadow = Shadow(
-            color = lit.copy(alpha = if (longWord) 0.85f else 0.3f),
-            blurRadius = if (longWord) 30f else 16f,
+            // Every sung word glows; long words glow a little more.
+            color = lit.copy(alpha = if (longWord) 0.9f else 0.55f),
+            blurRadius = if (longWord) 30f else 22f,
         ),
     )
     val started by remember(word, position) { derivedStateOf { position.value >= word.startMs } }
@@ -405,7 +415,7 @@ private fun LitWord(word: Word, endMs: Long, text: String, style: TextStyle, pos
         tween(450, easing = FastOutSlowInEasing),
         label = "wordLift",
     )
-    val ripple = longWord && text.length in 2..24
+    val ripple = allowRipple && length >= 600L && text.length in 2..24
 
     Box(Modifier.graphicsLayer { translationY = -lift * size.height * 0.07f }) {
         WordText(text, style, dim, ripple, word.startMs, length, position, Modifier)
@@ -420,9 +430,11 @@ private fun LitWord(word: Word, endMs: Long, text: String, style: TextStyle, pos
                     return@drawWithContent
                 }
                 val pad = 48f // room for the glow around the word
-                val soft = size.height * 0.7f // width of the soft edge
-                // Slides from "nothing shown" to "everything shown, glow included".
-                val edge = -pad + progress * (size.width + 2 * pad + soft)
+                // Width of the soft edge; never more than part of the word, so even a short word is swept.
+                val soft = minOf(size.height * 0.6f, size.width * 0.6f).coerceAtLeast(8f)
+                // Moves from "nothing shown" to "the whole word shown" in step with the progress,
+                // without spending time in the empty space around the word.
+                val edge = progress * (size.width + soft + 16f)
                 val mask = Brush.horizontalGradient(
                     listOf(Color.Black, Color.Transparent),
                     startX = edge - soft,
@@ -467,11 +479,11 @@ private fun WordText(
                     style = style,
                     color = color,
                     modifier = Modifier.graphicsLayer {
-                        // A bump three letters wide that travels along the word as it is sung.
+                        // A gentle bump four letters wide that travels along the word as it is sung.
                         val p = ((position.value - startMs).toFloat() / length).coerceIn(0f, 1f)
-                        val t = (p * (n + 3f) - i) / 3f
+                        val t = (p * (n + 4f) - i) / 4f
                         val bump = if (t > 0f && t < 1f) sin(PI.toFloat() * t) else 0f
-                        translationY = -bump * size.height * 0.12f
+                        translationY = -bump * size.height * 0.08f
                     },
                 )
             }

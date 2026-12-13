@@ -344,9 +344,14 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
 
     val listState = rememberLazyListState()
     val dragged by listState.interactionSource.collectIsDraggedAsState()
+    // While the user browses the lyrics by hand the blur is off, so everything can be read; the next
+    // line change takes the list back to the current line and the blur returns.
+    var browsing by remember(rows) { mutableStateOf(false) }
+    LaunchedEffect(dragged) { if (dragged) browsing = true }
     // Keeps the current row at its place by following it every frame. A scroll to a fixed target
     // overshoots, because the lines above it shrink while the list is still moving.
     LaunchedEffect(currentIndex, rows) {
+        browsing = false
         if (currentIndex < 0) return@LaunchedEffect
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == currentIndex }) {
             listState.scrollToItem(currentIndex) // far away (a seek): jump, then settle
@@ -398,7 +403,7 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                             line,
                             active = index == currentIndex,
                             distance = if (currentIndex < 0) index + 1 else abs(index - currentIndex),
-                            blurEnabled = blurOn,
+                            blurEnabled = blurOn && !browsing,
                             motionEnabled = motionOn,
                             player = player,
                             showRoman = extras.showRoman,
