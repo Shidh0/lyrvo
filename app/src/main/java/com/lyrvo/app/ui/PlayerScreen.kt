@@ -1,6 +1,11 @@
 package com.lyrvo.app.ui
 
 import android.app.Activity
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.runtime.withFrameNanos
+import kotlin.math.exp
+import kotlin.math.sign
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Spacer
@@ -218,7 +223,7 @@ fun PlayerScreen(
                     is LyricsResult.Found -> {
                         val d = LocalDensity.current
                         CompositionLocalProvider(
-                            LocalDensity provides Density(d.density, d.fontScale * AppPrefs.textScale(context)),
+                            LocalDensity provides Density(d.density, d.fontScale * AppPrefs.textScale(context) * LYRIC_BASE_SCALE),
                         ) { LyricsView(r.lyrics, player, offsetMs + globalOffset) }
                     }
                     is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { picked = null; retry++ }, onSearch = openManual)
@@ -338,14 +343,38 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
     val currentIndex by remember(rows) { derivedStateOf { rowIndexFor(rows, position) } }
 
     val listState = rememberLazyListState()
-    var firstScroll by remember(lyrics) { mutableStateOf(true) }
-    LaunchedEffect(currentIndex) {
+    val dragged by listState.interactionSource.collectIsDraggedAsState()
+    // Keeps the current row at its place by following it every frame. A scroll to a fixed target
+    // overshoots, because the lines above it shrink while the list is still moving.
+    LaunchedEffect(currentIndex, rows) {
         if (currentIndex < 0) return@LaunchedEffect
-        if (firstScroll) {
-            listState.scrollToItem(currentIndex)
-            firstScroll = false
-        } else {
-            listState.animateScrollToItem(currentIndex)
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == currentIndex }) {
+            listState.scrollToItem(currentIndex) // far away (a seek): jump, then settle
+        }
+        var last = withFrameNanos { it }
+        var calm = 0
+        var frames = 0
+        while (calm < 12 && frames < 150) {
+            val now = withFrameNanos { it }
+            frames++
+            val dtMs = (now - last) / 1_000_000f
+            last = now
+            if (dragged) return@LaunchedEffect // the user took over
+            val item = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+            if (item == null) {
+                listState.scrollToItem(currentIndex)
+                continue
+            }
+            val info = listState.layoutInfo
+            val error = (item.offset - (info.viewportStartOffset + info.beforeContentPadding)).toFloat()
+            if (abs(error) < 1f) {
+                calm++
+                continue
+            }
+            calm = 0
+            var step = error * (1f - exp(-dtMs / 140f))
+            if (abs(step) < 1f) step = sign(error)
+            listState.scrollBy(step)
         }
     }
 
@@ -521,6 +550,9 @@ private fun formatTime(ms: Long): String {
     val total = ms / 1000
     return "%d:%02d".format(total / 60, total % 60)
 }
+
+/** The lyrics are drawn at this fraction of the size the text setting gives (Normal used to be too large). */
+private const val LYRIC_BASE_SCALE = 0.85f
 
 /** Light-on-dark colours for the player, so text and buttons read well over any album art. */
 private fun playerColors(base: ColorScheme): ColorScheme = base.copy(

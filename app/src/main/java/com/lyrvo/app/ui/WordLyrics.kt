@@ -117,14 +117,18 @@ fun rowIndexFor(rows: List<LyricRow>, pos: Long): Int {
  * Measures the content as if the row were [scale] times wider, then reports the scaled-down size, so a
  * small line takes only the room it needs (and wraps exactly as it does when it is big).
  */
-private fun Modifier.scaledLayout(scaleOf: () -> Float, alphaOf: () -> Float): Modifier =
+private fun Modifier.scaledLayout(
+    scaleOf: () -> Float,
+    alphaOf: () -> Float,
+    heightOf: () -> Float = { 1f },
+): Modifier =
     layout { measurable, constraints ->
         val s = scaleOf().coerceIn(0.3f, 1f)
         val innerWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth / s).roundToInt() else constraints.maxWidth
         val placeable = measurable.measure(
             constraints.copy(minWidth = innerWidth, maxWidth = innerWidth, minHeight = 0),
         )
-        layout(constraints.maxWidth, (placeable.height * s).roundToInt()) {
+        layout(constraints.maxWidth, (placeable.height * s * heightOf().coerceIn(0f, 1f)).roundToInt()) {
             placeable.placeWithLayer(0, 0) {
                 scaleX = s
                 scaleY = s
@@ -212,6 +216,12 @@ fun GapItem(
     val spec = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow)
     val scale by animateFloatAsState(if (active || !motionEnabled) 1f else INACTIVE_SCALE, spec, label = "gapScale")
     val fade by animateFloatAsState(if (active) 1f else 0.6f, spec, label = "gapFade")
+    // A silent part that has not started yet takes no room and is invisible; it grows in when it begins.
+    val reveal by animateFloatAsState(
+        if (active || done) 1f else 0f,
+        tween(450, easing = FastOutSlowInEasing),
+        label = "gapReveal",
+    )
     val position = if (active) rememberFramePosition(player) else null
     val breathe = if (active) {
         rememberInfiniteTransition(label = "gapBreath").animateFloat(
@@ -221,11 +231,11 @@ fun GapItem(
             label = "gapBreathScale",
         )
     } else null
-    Box(Modifier.fillMaxWidth().scaledLayout(scaleOf = { scale }, alphaOf = { fade })) {
+    Box(Modifier.fillMaxWidth().scaledLayout(scaleOf = { scale }, alphaOf = { fade * reveal }, heightOf = { reveal })) {
         Canvas(
             Modifier
                 .padding(vertical = 14.dp)
-                .size(width = 76.dp, height = 20.dp)
+                .size(width = 100.dp, height = 30.dp)
                 .graphicsLayer {
                     val b = breathe?.value ?: 1f
                     scaleX = b
@@ -233,8 +243,8 @@ fun GapItem(
                     transformOrigin = TransformOrigin(0f, 0.5f)
                 },
         ) {
-            val r = 8.dp.toPx()
-            val spacing = 12.dp.toPx()
+            val r = 11.dp.toPx()
+            val spacing = 14.dp.toPx()
             val progress = when {
                 position != null ->
                     ((position.value - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
