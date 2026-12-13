@@ -38,6 +38,8 @@ object TtmlParser {
             var haveTranslation = false
             var haveRoman = false
             var pKey: String? = null
+            var pAgent: String? = null
+            val agentOrder = ArrayList<String>()
 
             // Side text from the head, by line key.
             val headTranslations = HashMap<String, String>()
@@ -83,6 +85,7 @@ object TtmlParser {
                     } else if (tag == "p") {
                         inP = true
                         pKey = attr(parser, "key")
+                        pAgent = attr(parser, "agent")
                         inlineTranslation.setLength(0)
                         inlineRoman.setLength(0)
                         haveTranslation = false
@@ -188,9 +191,18 @@ object TtmlParser {
                             inlineRoman.isNotBlank() -> inlineWords.words()
                             else -> headRomanWords[pKey ?: ""].orEmpty()
                         }
+                        // The second singer seen in the file goes on the right; everyone else on the left.
+                        val agent = pAgent?.let { a ->
+                            var i = agentOrder.indexOf(a)
+                            if (i < 0) {
+                                agentOrder.add(a)
+                                i = agentOrder.lastIndex
+                            }
+                            if (i == 1) 1 else 0
+                        } ?: 0
                         if (begin >= 0) {
                             lines.add(
-                                LyricLine(begin, text, pEnd, tidyWords(words), translation, roman, romanWords),
+                                LyricLine(begin, text, pEnd, tidyWords(words), translation, roman, romanWords, agent),
                             )
                         }
                     }

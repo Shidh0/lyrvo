@@ -409,7 +409,6 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                             startMs = row.startMs,
                             endMs = row.endMs,
                             active = index == currentIndex,
-                            done = index < currentIndex,
                             motionEnabled = motionOn,
                             player = player,
                         )

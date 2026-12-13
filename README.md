@@ -14,6 +14,7 @@ Made by [Shidh0](https://github.com/Shidh0). Early development.
 - Settings to turn the album-art backdrop, the shrink-and-fade and the blur of lyric lines off
 - Favourites and playlists: a heart button in the player and a ⋮ menu on every song; make, rename and delete playlists (saved on the phone)
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
+- Lyrics glow softly as each word is sung, long words ripple, the next line comes into focus just before it is sung, and the second singer of a duet is shown on the right
 - Three dots in silent parts of a song (instrumentals, long pauses) that fill up while it lasts; the minimum length is set in Settings; the dots only appear when that part is playing
 - Searches the library by title, artist or album, and lets you hide or show folders
 - Gets lyrics from **LRCLIB** and **Unison (Better Lyrics)**, asking all enabled sources at once and keeping the best result

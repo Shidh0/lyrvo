@@ -2,9 +2,11 @@ package com.lyrvo.app.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -13,10 +15,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,30 +35,48 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.lyrvo.app.PlayerConnection
 import com.lyrvo.app.lyrics.LyricLine
 import com.lyrvo.app.lyrics.Word
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.compose.animation.core.animateFloat
+import kotlin.math.sin
 
 /** How small lines that are not being sung are drawn (the Better Lyrics theme uses 0.58). */
 private const val INACTIVE_SCALE = 0.62f
 
-/** A row of the lyric list: a line, or (when [line] is null) a silent part shown as three dots. */
+/** A line comes into focus this long before it is sung ("getting ready"), if the line before it has ended. */
+private const val LEAD_MS = 450L
+
+/**
+ * A row of the lyric list: a line, or (when [line] is null) a silent part shown as three dots.
+ * [startMs] is when the row becomes the current one; for a line that is a little before it is sung.
+ */
 class LyricRow(val startMs: Long, val endMs: Long, val line: LyricLine?)
 
 /**
@@ -62,24 +84,37 @@ class LyricRow(val startMs: Long, val endMs: Long, val line: LyricLine?)
  * first line, after a line ends, or marked by an empty line) becomes a dots row.
  */
 fun buildRows(lines: List<LyricLine>, gapSeconds: Int): List<LyricRow> {
-    if (gapSeconds <= 0) {
-        return lines.mapIndexed { i, l -> LyricRow(l.timeMs, lines.getOrNull(i + 1)?.timeMs ?: Long.MAX_VALUE, l) }
-    }
     val gapMs = gapSeconds * 1000L
+    val showGaps = gapMs > 0
     val rows = ArrayList<LyricRow>()
-    if (lines.isNotEmpty() && lines[0].timeMs >= gapMs) rows += LyricRow(0L, lines[0].timeMs, null)
+    // The earliest moment the next row may take over, so a line is never cut off before it has been sung.
+    var boundary = 0L
+    fun gapRow(start: Long, nextTime: Long) = LyricRow(start, maxOf(start, nextTime - LEAD_MS), null)
+
+    if (showGaps && lines.isNotEmpty() && lines[0].timeMs >= gapMs) {
+        val g = gapRow(0L, lines[0].timeMs)
+        rows += g
+        boundary = g.endMs
+    }
     for (i in lines.indices) {
         val line = lines[i]
         val next = lines.getOrNull(i + 1)?.timeMs
-        if (line.text.isBlank() && line.words.isEmpty()) {
+        if (showGaps && line.text.isBlank() && line.words.isEmpty()) {
             // An empty line marks a silent part that lasts until the next line.
-            if (next != null && next - line.timeMs >= gapMs) rows += LyricRow(line.timeMs, next, null)
+            if (next != null && next - line.timeMs >= gapMs) {
+                val g = gapRow(maxOf(boundary, line.timeMs), next)
+                rows += g
+                boundary = g.endMs
+            }
             continue
         }
-        rows += LyricRow(line.timeMs, next ?: Long.MAX_VALUE, line)
-        if (next != null) {
-            val end = lineEnd(line, next)
-            if (next - end >= gapMs) rows += LyricRow(end, next, null)
+        rows += LyricRow(maxOf(boundary, line.timeMs - LEAD_MS), next ?: Long.MAX_VALUE, line)
+        val end = lineEnd(line, next ?: Long.MAX_VALUE)
+        boundary = end
+        if (showGaps && next != null && next - end >= gapMs) {
+            val g = gapRow(end, next)
+            rows += g
+            boundary = g.endMs
         }
     }
     return rows
@@ -114,33 +149,32 @@ fun rowIndexFor(rows: List<LyricRow>, pos: Long): Int {
 }
 
 /**
- * Measures the content as if the row were [scale] times wider, then reports the scaled-down size, so a
- * small line takes only the room it needs (and wraps exactly as it does when it is big).
+ * Always measures the content at the full width, then draws it [scaleOf] times smaller and reports the
+ * smaller height. The text therefore wraps the same whether it is big or small, so nothing re-wraps and
+ * the list does not jump when a line becomes the current one. [alignEnd] scales towards the right edge.
  */
 private fun Modifier.scaledLayout(
     scaleOf: () -> Float,
     alphaOf: () -> Float,
     heightOf: () -> Float = { 1f },
-): Modifier =
-    layout { measurable, constraints ->
-        val s = scaleOf().coerceIn(0.3f, 1f)
-        val innerWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth / s).roundToInt() else constraints.maxWidth
-        val placeable = measurable.measure(
-            constraints.copy(minWidth = innerWidth, maxWidth = innerWidth, minHeight = 0),
-        )
-        layout(constraints.maxWidth, (placeable.height * s * heightOf().coerceIn(0f, 1f)).roundToInt()) {
-            placeable.placeWithLayer(0, 0) {
-                scaleX = s
-                scaleY = s
-                transformOrigin = TransformOrigin(0f, 0f)
-                this.alpha = alphaOf()
-            }
+    alignEnd: Boolean = false,
+): Modifier = layout { measurable, constraints ->
+    val s = scaleOf().coerceIn(0.3f, 1f)
+    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+    layout(constraints.maxWidth, (placeable.height * s * heightOf().coerceIn(0f, 1f)).roundToInt()) {
+        placeable.placeWithLayer(0, 0) {
+            scaleX = s
+            scaleY = s
+            transformOrigin = TransformOrigin(if (alignEnd) 1f else 0f, 0f)
+            this.alpha = alphaOf()
         }
     }
+}
 
 /**
  * One lyric row. The line being sung is full size and bright (word by word when the lyrics have word
  * timing); the others are smaller, fade and (on Android 12+) blur the farther away they are.
+ * The second singer of a duet is shown on the right.
  */
 @Composable
 fun LyricItem(
@@ -154,6 +188,7 @@ fun LyricItem(
     showTranslation: Boolean,
     onClick: () -> Unit,
 ) {
+    val alignEnd = line.agent == 1
     val spec = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow)
     val scale by animateFloatAsState(if (active || !motionEnabled) 1f else INACTIVE_SCALE, spec, label = "lineScale")
     val fade by animateFloatAsState(
@@ -174,86 +209,89 @@ fun LyricItem(
     Column(
         Modifier
             .fillMaxWidth()
-            .scaledLayout(scaleOf = { scale }, alphaOf = { fade })
+            .scaledLayout(scaleOf = { scale }, alphaOf = { fade }, alignEnd = alignEnd)
             .then(if (blurRadius > 0.05.dp) Modifier.blur(blurRadius) else Modifier)
-            .clickable(onClick = onClick)
+            // Tapping the line that is being sung does nothing, so a stray touch cannot restart it.
+            .clickable(enabled = !active, onClick = onClick)
             .padding(vertical = 10.dp),
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
         // One frame clock per active line, shared by the lyrics and their romanization.
         val position = if (active && (line.words.isNotEmpty() || line.romanWords.isNotEmpty())) {
             rememberFramePosition(player)
         } else null
         val big = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
-        if (position != null && line.words.isNotEmpty()) {
-            WordLine(line.words, big, position)
+        // Lines with word timing are laid out the same way whether they are current or not.
+        if (line.words.isNotEmpty()) {
+            WordLine(line.words, big, position, alignEnd)
         } else {
-            LineText(line, active)
+            LineText(line, active, alignEnd)
         }
         if (showRoman) {
-            if (position != null && line.romanWords.isNotEmpty()) {
-                WordLine(line.romanWords, MaterialTheme.typography.titleLarge, position)
+            if (line.romanWords.isNotEmpty()) {
+                WordLine(line.romanWords, MaterialTheme.typography.titleLarge, position, alignEnd)
             } else {
-                line.romanization?.let { SubLine(it, active, boxed = true) }
+                line.romanization?.let { SubLine(it, active, alignEnd, boxed = true) }
             }
         }
-        if (showTranslation) line.translation?.let { SubLine(it, active) }
+        if (showTranslation) line.translation?.let { SubLine(it, active, alignEnd) }
     }
 }
 
 /**
  * A silent part between lines: three dots that fill one after another while it lasts and breathe
- * gently, then shrink away when the next line starts.
+ * gently, with a small wave under them. It only exists while it is playing; before that it takes no
+ * room, and when it ends it shrinks away.
  */
 @Composable
 fun GapItem(
     startMs: Long,
     endMs: Long,
     active: Boolean,
-    done: Boolean,
     motionEnabled: Boolean,
     player: PlayerConnection,
 ) {
     val spec = spring<Float>(dampingRatio = 0.9f, stiffness = Spring.StiffnessLow)
     val scale by animateFloatAsState(if (active || !motionEnabled) 1f else INACTIVE_SCALE, spec, label = "gapScale")
-    val fade by animateFloatAsState(if (active) 1f else 0.6f, spec, label = "gapFade")
-    // A silent part that has not started yet takes no room and is invisible; it grows in when it begins.
     val reveal by animateFloatAsState(
-        if (active || done) 1f else 0f,
+        if (active) 1f else 0f,
         tween(450, easing = FastOutSlowInEasing),
         label = "gapReveal",
     )
     val position = if (active) rememberFramePosition(player) else null
-    val breathe = if (active) {
-        rememberInfiniteTransition(label = "gapBreath").animateFloat(
-            initialValue = 1f,
-            targetValue = 0.9f,
-            animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "gapBreathScale",
-        )
-    } else null
-    Box(Modifier.fillMaxWidth().scaledLayout(scaleOf = { scale }, alphaOf = { fade * reveal }, heightOf = { reveal })) {
+    val transition = if (active) rememberInfiniteTransition(label = "gapMotion") else null
+    val breathe = transition?.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(tween(1500, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "gapBreath",
+    )
+    val wavePhase = transition?.animateFloat(
+        initialValue = 0f,
+        targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
+        label = "gapWave",
+    )
+    Box(Modifier.fillMaxWidth().scaledLayout(scaleOf = { scale }, alphaOf = { reveal }, heightOf = { reveal })) {
         Canvas(
             Modifier
-                .padding(vertical = 14.dp)
-                .size(width = 100.dp, height = 30.dp)
+                .padding(vertical = 10.dp)
+                .size(width = 100.dp, height = 46.dp)
                 .graphicsLayer {
                     val b = breathe?.value ?: 1f
                     scaleX = b
                     scaleY = b
-                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    transformOrigin = TransformOrigin(0f, 0.3f)
                 },
         ) {
             val r = 11.dp.toPx()
             val spacing = 14.dp.toPx()
-            val progress = when {
-                position != null ->
-                    ((position.value - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
-                done -> 1f
-                else -> 0f
-            }
+            val cy = r + 2.dp.toPx()
+            val progress = if (position != null) {
+                ((position.value - startMs).toFloat() / (endMs - startMs).coerceAtLeast(1L)).coerceIn(0f, 1f)
+            } else 0f
             for (i in 0 until 3) {
                 val cx = r + i * (2 * r + spacing)
-                val cy = size.height / 2
                 drawCircle(Color.White.copy(alpha = 0.28f), r, Offset(cx, cy))
                 val fill = (progress * 3f - i).coerceIn(0f, 1f)
                 if (fill > 0f) {
@@ -264,16 +302,32 @@ fun GapItem(
                     }
                 }
             }
+            if (wavePhase != null) {
+                // A soft wave under the dots that travels while the music plays.
+                val width = 3 * 2 * r + 2 * spacing
+                val baseY = cy + r + 14.dp.toPx()
+                val amp = 4.dp.toPx()
+                val steps = 48
+                val path = Path()
+                for (k in 0..steps) {
+                    val x = width * k / steps
+                    val ends = sin(PI.toFloat() * k / steps) // fades out towards both ends
+                    val y = baseY + sin(x / width * 3f * PI.toFloat() + wavePhase.value) * amp * ends
+                    if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                drawPath(path, Color.White.copy(alpha = 0.35f), style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            }
         }
     }
 }
 
 @Composable
-private fun SubLine(text: String, active: Boolean, boxed: Boolean = false) {
+private fun SubLine(text: String, active: Boolean, alignEnd: Boolean, boxed: Boolean = false) {
     val base = Modifier.padding(top = 4.dp)
     Text(
         text,
         style = MaterialTheme.typography.titleLarge,
+        textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (active) 0.85f else 0.4f),
         modifier = if (boxed) {
             base
@@ -284,7 +338,7 @@ private fun SubLine(text: String, active: Boolean, boxed: Boolean = false) {
 }
 
 @Composable
-private fun LineText(line: LyricLine, active: Boolean) {
+private fun LineText(line: LyricLine, active: Boolean, alignEnd: Boolean) {
     val color by animateColorAsState(
         if (active) MaterialTheme.colorScheme.primary
         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
@@ -294,6 +348,7 @@ private fun LineText(line: LyricLine, active: Boolean) {
         text = line.text.ifBlank { "♪" },
         style = MaterialTheme.typography.headlineLarge,
         fontWeight = FontWeight.Bold,
+        textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
         color = color,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -301,8 +356,11 @@ private fun LineText(line: LyricLine, active: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WordLine(words: List<Word>, style: TextStyle, position: State<Long>) {
-    FlowRow(Modifier.fillMaxWidth()) {
+private fun WordLine(words: List<Word>, style: TextStyle, position: State<Long>?, alignEnd: Boolean) {
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (alignEnd) Arrangement.End else Arrangement.Start,
+    ) {
         words.forEachIndexed { i, word ->
             val end = when {
                 word.endMs > word.startMs -> word.endMs
@@ -313,13 +371,24 @@ private fun WordLine(words: List<Word>, style: TextStyle, position: State<Long>)
     }
 }
 
+/** A word: plain dim text when its line is not being sung, otherwise the sweeping, glowing [LitWord]. */
+@Composable
+private fun TimedWord(word: Word, endMs: Long, style: TextStyle, position: State<Long>?) {
+    val text = word.text.replace(' ', '\u00A0') // keep trailing spaces from collapsing
+    if (position == null) {
+        Text(text, style = style, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+    } else {
+        LitWord(word, endMs, text, style, position)
+    }
+}
+
 /**
- * Dim text with a bright, softly glowing copy on top, clipped to the part of the word already sung.
- * A word that has started also lifts a little, like in Better Lyrics; long words glow more.
+ * Dim text with a bright, softly glowing copy on top. The bright copy is revealed from left to right
+ * with a soft edge, so the glow fades in instead of being cut. A word that has started also lifts a little
+ * like in Better Lyrics; a long word glows more and its letters ripple up and down while it is sung.
  */
 @Composable
-private fun TimedWord(word: Word, endMs: Long, style: TextStyle, position: State<Long>) {
-    val text = word.text.replace(' ', '\u00A0') // keep trailing spaces from collapsing
+private fun LitWord(word: Word, endMs: Long, text: String, style: TextStyle, position: State<Long>) {
     val lit = MaterialTheme.colorScheme.primary
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     val length = (endMs - word.startMs).coerceAtLeast(1L)
@@ -336,30 +405,84 @@ private fun TimedWord(word: Word, endMs: Long, style: TextStyle, position: State
         tween(450, easing = FastOutSlowInEasing),
         label = "wordLift",
     )
+    val ripple = longWord && text.length in 2..24
 
     Box(Modifier.graphicsLayer { translationY = -lift * size.height * 0.07f }) {
-        Text(text, style = style, color = dim)
-        Text(
-            text,
-            style = glowStyle,
-            color = lit,
-            modifier = Modifier.drawWithContent {
+        WordText(text, style, dim, ripple, word.startMs, length, position, Modifier)
+        WordText(
+            text, glowStyle, lit, ripple, word.startMs, length, position,
+            Modifier.drawWithContent {
                 // Read in the draw phase: only this word redraws as the position moves.
                 val progress = ((position.value - word.startMs).toFloat() / length).coerceIn(0f, 1f)
                 if (progress <= 0f) return@drawWithContent
+                if (progress >= 1f) {
+                    drawContent()
+                    return@drawWithContent
+                }
                 val pad = 48f // room for the glow around the word
-                val right = if (progress >= 1f) size.width + pad else size.width * progress
-                clipRect(left = -pad, top = -pad, right = right, bottom = size.height + pad) {
-                    this@drawWithContent.drawContent()
+                val soft = size.height * 0.7f // width of the soft edge
+                // Slides from "nothing shown" to "everything shown, glow included".
+                val edge = -pad + progress * (size.width + 2 * pad + soft)
+                val mask = Brush.horizontalGradient(
+                    listOf(Color.Black, Color.Transparent),
+                    startX = edge - soft,
+                    endX = edge,
+                )
+                drawIntoCanvas { canvas ->
+                    canvas.saveLayer(Rect(-pad, -pad, size.width + pad, size.height + pad), Paint())
+                    drawContent()
+                    drawRect(
+                        brush = mask,
+                        topLeft = Offset(-pad, -pad),
+                        size = Size(size.width + 2 * pad, size.height + 2 * pad),
+                        blendMode = BlendMode.DstIn,
+                    )
+                    canvas.restore()
                 }
             },
         )
     }
 }
 
+/** The text of a word; for a long word each letter is its own piece so a wave can run through it. */
+@Composable
+private fun WordText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    ripple: Boolean,
+    startMs: Long,
+    length: Long,
+    position: State<Long>,
+    modifier: Modifier,
+) {
+    if (!ripple) {
+        Text(text, style = style, color = color, modifier = modifier)
+    } else {
+        val n = text.length
+        Row(modifier) {
+            text.forEachIndexed { i, ch ->
+                Text(
+                    ch.toString(),
+                    style = style,
+                    color = color,
+                    modifier = Modifier.graphicsLayer {
+                        // A bump three letters wide that travels along the word as it is sung.
+                        val p = ((position.value - startMs).toFloat() / length).coerceIn(0f, 1f)
+                        val t = (p * (n + 3f) - i) / 3f
+                        val bump = if (t > 0f && t < 1f) sin(PI.toFloat() * t) else 0f
+                        translationY = -bump * size.height * 0.12f
+                    },
+                )
+            }
+        }
+    }
+}
+
 /**
  * Playback position updated every frame. The player's reported position is only used to
- * correct drift, so the sweep stays smooth between reports.
+ * correct drift, so the sweep stays smooth between reports. Small jumps backwards are ignored
+ * (they are noise in the reported position and would make the sweep start over).
  */
 @Composable
 private fun rememberFramePosition(player: PlayerConnection): State<Long> {
@@ -373,7 +496,9 @@ private fun rememberFramePosition(player: PlayerConnection): State<Long> {
             val now = System.nanoTime()
             val reported = player.positionMs()
             val estimate = anchorPos + (now - anchorTime) / 1_000_000L
-            if (abs(reported - estimate) > 80L) {
+            val diff = reported - estimate
+            val smallStepBack = diff < 0L && diff > -400L
+            if (abs(diff) > 80L && !smallStepBack) {
                 anchorPos = reported
                 anchorTime = now
                 state.value = reported

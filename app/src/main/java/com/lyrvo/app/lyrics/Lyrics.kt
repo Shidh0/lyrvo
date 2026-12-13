@@ -19,6 +19,8 @@ data class LyricLine(
     val translation: String? = null,
     val romanization: String? = null,
     val romanWords: List<Word> = emptyList(),
+    /** 0 = main singer (left); 1 = the second singer of a duet (shown on the right). */
+    val agent: Int = 0,
 )
 
 /** Who must be credited for a lyric. Unison requires linked credit for itself and the submitter. */
