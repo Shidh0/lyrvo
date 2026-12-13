@@ -12,16 +12,16 @@ object Http {
     private const val USER_AGENT = "Lyrvo/0.1 (https://github.com/Shidh0/lyrvo)"
 
     /**
-     * Returns the body, or null on 404. Throws IOException on any other failure.
+     * Returns the body, or null on 404 or on any status listed in [soft]. Throws IOException on any other failure.
      * Cancelling the caller (for example the repository's timeout) disconnects the socket,
      * so a slow server can no longer keep a lookup running past its deadline.
      */
-    suspend fun get(url: String): String? = suspendCancellableCoroutine { cont ->
+    suspend fun get(url: String, soft: Set<Int> = emptySet()): String? = suspendCancellableCoroutine { cont ->
         val conn = URL(url).openConnection() as HttpURLConnection
         cont.invokeOnCancellation { conn.disconnect() }
         Thread {
             try {
-                val body = blockingGet(conn)
+                val body = blockingGet(conn, soft)
                 if (cont.isActive) cont.resume(body)
             } catch (e: Throwable) {
                 if (cont.isActive) cont.resumeWithException(e)
@@ -31,13 +31,14 @@ object Http {
         }.start()
     }
 
-    private fun blockingGet(conn: HttpURLConnection): String? {
+    private fun blockingGet(conn: HttpURLConnection, soft: Set<Int>): String? {
         conn.connectTimeout = 8_000
         conn.readTimeout = 12_000
         conn.setRequestProperty("User-Agent", USER_AGENT)
         conn.setRequestProperty("Accept", "application/json")
         val code = conn.responseCode
-        if (code == 404) return null
+        if (code == 404 || code in soft) return null
+        if (code == 429) throw IOException("HTTP 429: too many requests, try again later")
         if (code !in 200..299) throw IOException("HTTP $code")
         return conn.inputStream.bufferedReader().use { it.readText() }
     }

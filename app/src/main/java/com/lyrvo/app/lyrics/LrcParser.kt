@@ -37,8 +37,10 @@ fun buildLyrics(raw: String, format: LyricsFormat, attribution: Attribution): Ly
         LyricsFormat.PLAIN -> LrcParser.plain(raw)
         LyricsFormat.LYRICSFILE -> LyricsfileParser.parse(raw)
         LyricsFormat.ENHANCED_LRC -> EnhancedLrcParser.parse(raw)
+        LyricsFormat.QRC -> QrcParser.parse(raw)
     }
-    val cleaned = LyricsFilter.clean(lines)
+    val credited = if (attribution.sourceName.startsWith("Better Lyrics")) LyricsCredits.drop(lines) else lines
+    val cleaned = LyricsFilter.clean(credited)
     if (cleaned.isEmpty()) return null
     return Lyrics(cleaned, format, raw, attribution)
 }

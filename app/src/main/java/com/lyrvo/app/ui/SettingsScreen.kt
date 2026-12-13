@@ -78,6 +78,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
     val context = LocalContext.current
     val registry = remember { ProviderRegistry.get(context) }
     val names = remember { registry.all.associate { it.id to it.name } }
+    val descriptions = remember { registry.all.associate { it.id to it.description } }
     val order = remember { mutableStateListOf<String>().apply { addAll(registry.ordered().map { it.id }) } }
     val enabled = remember {
         mutableStateMapOf<String, Boolean>().apply {
@@ -351,11 +352,16 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            names[id] ?: id,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(names[id] ?: id, style = MaterialTheme.typography.titleMedium)
+                            descriptions[id]?.takeIf { it.isNotBlank() }?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                         IconButton(onClick = { move(index, -1) }, enabled = index > 0) {
                             Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up")
                         }

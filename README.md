@@ -16,8 +16,8 @@ Made by [Shidh0](https://github.com/Shidh0).
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
 - Lyrics glow softly as each word is sung, long words ripple, the next line comes into focus just before it is sung
 - Searches the library by title, artist or album, and lets you hide or show folders
-- Gets lyrics from **LRCLIB** and **Unison (Better Lyrics)**, asking all enabled sources at once and keeping the best result
-  (word by word first, then line by line, then plain text)
+- Gets lyrics from **LRCLIB**, **Unison** and the **Better Lyrics API** (and, if you turn them on, its KuGou and QQ Music routes), asking all enabled sources
+  at once and keeping the best result (word by word first, then line by line, then plain text)
 - Word-by-word highlighting where a source has word timing
 - Careful matching of your tags: cleans messy titles, and when nothing is found tries other spellings, the first of several artists and a title-only lookup (which also finds songs with no artist tag)
 - Romanization: shown when the source has it, otherwise created on the phone
@@ -25,7 +25,10 @@ Made by [Shidh0](https://github.com/Shidh0).
 - Translation: shown when the source has it, otherwise optional Google Translate (asks first, sends the lyric text to Google)
 - Manual search by title, with the artist optional (LRCLIB only without an artist), and a choice to save the result for next time
 - Per-song timing offset
-- Lyrics sources screen: turn each source on or off and set their order
+- Lyrics sources screen: turn each source on or off and set their order; sources that relay other services are off until you turn them on
+- Download lyrics for the whole library in one go (it remembers the songs it could not find), and keep your lyrics in a folder with backups
+- Shuffle and repeat, and Lyrvo picks up where you left off with the last song
+- Editable rules for cleaning messy song titles, with a preview
 - Info sheet for each song: source, sync level, what each source answered, and credit to the lyric authors
 - Saved lyrics on the phone, with a button to clear them (keeping your manual picks if you want)
 - Export lyrics as `.lrc`, with your timing offset included
@@ -36,8 +39,13 @@ Made by [Shidh0](https://github.com/Shidh0).
 |---|---|
 | [LRCLIB](https://lrclib.net) | Plain, line-synced and word-synced lyrics |
 | [Unison](https://unison.betterlyrics.org) | Community lyrics, including word-by-word |
+| [Better Lyrics API](https://docs.betterlyrics.org) | Word-by-word lyrics for songs already cached by Better Lyrics users (on by default) |
+| Better Lyrics API, KuGou route | Line-by-line lyrics from KuGou Music, relayed by Better Lyrics (off by default) |
+| Better Lyrics API, QQ Music route | Word-by-word lyrics from QQ Music, relayed by Better Lyrics (off by default) |
 
-Every lyric shows where it came from. Unison lyrics also credit the person who submitted them, as Unison requires.
+Every lyric shows where it came from. Unison lyrics also credit the person who submitted them, as Unison requires. The KuGou and QQ Music routes are not official
+services of those companies: they are relayed by the Better Lyrics API, and they stay off until you choose to turn them on. The Better Lyrics API limits requests per
+address, so Lyrvo rests for a minute after a "too many requests" answer.
 Lyrvo does not include any lyrics itself.
 
 ## Privacy

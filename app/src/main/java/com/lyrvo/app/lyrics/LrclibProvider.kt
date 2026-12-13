@@ -10,6 +10,7 @@ import kotlin.math.abs
 class LrclibProvider : LyricsProvider {
     override val id = "lrclib"
     override val name = "LRCLIB"
+    override val description = "Open community database of synced lyrics (lrclib.net)."
     private val base = "https://lrclib.net/api"
     private val attribution = Attribution("LRCLIB", "https://lrclib.net")
 

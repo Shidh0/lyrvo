@@ -48,7 +48,7 @@ class LyricsRepository(
 
             val providers = registry.active()
             val variants = QueryVariants.build(query)
-            var outcomes = runAll(providers, variants)
+            var outcomes = runAll(providers, variants, query.album)
             var best = bestOf(outcomes)
 
             // Nothing found and nothing failed: try spelling variants and a title-only lookup together.
@@ -56,7 +56,7 @@ class LyricsRepository(
             if (best == null && outcomes.none { it.report.outcome == Outcome.ERROR }) {
                 val extra = QueryVariants.extra(query, variants)
                 val (second, title) = coroutineScope {
-                    val a = async { if (extra.isEmpty()) null else runAll(providers, extra, labelAlways = true) }
+                    val a = async { if (extra.isEmpty()) null else runAll(providers, extra, query.album, labelAlways = true) }
                     val b = async { titleLookup(providers, query) }
                     a.await() to b.await()
                 }
@@ -81,9 +81,25 @@ class LyricsRepository(
     private suspend fun runAll(
         providers: List<LyricsProvider>,
         variants: List<Variant>,
+        album: String,
         labelAlways: Boolean = false,
     ): List<ProviderOutcome> = coroutineScope {
-        providers.map { p -> async { queryProvider(p, variants, labelAlways) } }.awaitAll()
+        providers.map { p -> async { queryProvider(p, variantsFor(p, variants, album), labelAlways) } }.awaitAll()
+    }
+
+    /**
+     * The tries one source gets. Most sources never see the album (a file without an album tag gets its folder
+     * name, which only confuses them); a source that matches on the album gets the file's album on the first try.
+     * [LyricsProvider.maxTries] keeps rate-limited sources to a couple of requests per song.
+     */
+    private fun variantsFor(p: LyricsProvider, variants: List<Variant>, album: String): List<Variant> {
+        val list = if (p.usesAlbum && album.isNotBlank() && variants.isNotEmpty()) {
+            val first = variants.first()
+            listOf(Variant(first.label + " + album", first.query.copy(album = album))) + variants
+        } else {
+            variants
+        }
+        return list.take(p.maxTries)
     }
 
     /** The best result of all sources: word-synced > line-synced > plain; ties go to the source listed first. */

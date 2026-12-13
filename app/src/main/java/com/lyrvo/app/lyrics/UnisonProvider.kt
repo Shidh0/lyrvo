@@ -13,6 +13,7 @@ import java.net.URLEncoder
 class UnisonProvider : LyricsProvider {
     override val id = "unison"
     override val name = "Unison"
+    override val description = "Community-made lyrics, often with word timing (from Better Lyrics)."
     private val base = "https://unison.betterlyrics.org"
 
     override suspend fun fetch(query: TrackQuery): Lyrics? = withContext(Dispatchers.IO) {

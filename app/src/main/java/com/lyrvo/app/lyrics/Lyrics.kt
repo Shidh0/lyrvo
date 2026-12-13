@@ -1,6 +1,6 @@
 package com.lyrvo.app.lyrics
 
-enum class LyricsFormat { LRC, TTML, PLAIN, LYRICSFILE, ENHANCED_LRC }
+enum class LyricsFormat { LRC, TTML, PLAIN, LYRICSFILE, ENHANCED_LRC, QRC }
 
 data class TrackQuery(
     val title: String,
@@ -49,6 +49,18 @@ interface LyricsProvider {
     val id: String
     val name: String
     suspend fun fetch(query: TrackQuery): Lyrics?
+
+    /** One short line under the name in Settings: what the source is, and any warning. */
+    val description: String get() = ""
+
+    /** False for sources that relay other services: they stay off until the user turns them on. */
+    val defaultEnabled: Boolean get() = true
+
+    /** True when the source also matches on the album, so the file's own album tag is sent to it too. */
+    val usesAlbum: Boolean get() = false
+
+    /** How many query variants to send per song; keeps rate-limited sources from being hammered. */
+    val maxTries: Int get() = Int.MAX_VALUE
 
     /** True when [searchTitle] works with a title alone (no artist). */
     val searchesByTitle: Boolean get() = false
