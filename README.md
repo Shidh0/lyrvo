@@ -1,21 +1,20 @@
 # Lyrvo
 
-An Android music player for the songs on your phone, with synced lyrics from several online sources.
+An Android music player for the songs on your phone, with synced lyrics from several online sources or stored locally.
 Lyrics scroll in time with the music and highlight word by word when a source provides that timing.
 
-Made by [Shidh0](https://github.com/Shidh0). Early development.
+Made by [Shidh0](https://github.com/Shidh0).
 
 ## Features
 
 - Plays local music files, with background playback, notification and lock-screen controls
-- Album art everywhere: in the song list, the mini player and the player, which sits on a blurred, colourful backdrop made from the art
+- Album art in the song list, the mini player and the player, which sits on a blurred, colourful backdrop made from the art
 - Songs and Albums tabs: browse by album, open an album and play it
-- Album art in the notification and on the lock screen, a seekable bar on the mini player, and a launcher icon
+- Album art in the notification and on the lock screen, a seekable bar on the mini player
 - Settings to turn the album-art backdrop, the shrink-and-fade and the blur of lyric lines off
 - Favourites and playlists: a heart button in the player and a ⋮ menu on every song; make, rename and delete playlists (saved on the phone)
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
-- Lyrics glow softly as each word is sung, long words ripple, the next line comes into focus just before it is sung, and the second singer of a duet is shown on the right
-- Three dots in silent parts of a song (instrumentals, long pauses) that fill up while it lasts; the minimum length is set in Settings; the dots only appear when that part is playing
+- Lyrics glow softly as each word is sung, long words ripple, the next line comes into focus just before it is sung
 - Searches the library by title, artist or album, and lets you hide or show folders
 - Gets lyrics from **LRCLIB** and **Unison (Better Lyrics)**, asking all enabled sources at once and keeping the best result
   (word by word first, then line by line, then plain text)
@@ -71,12 +70,14 @@ so on a fork without those secrets the signing step fails. Never commit a keysto
 Kotlin, Jetpack Compose and Media3 (ExoPlayer).
 Japanese readings use [Kuromoji](https://github.com/atilika/kuromoji) (Apache License 2.0).
 
-## Status and plans
+## Status and upcoming plans and fixes
 
-Planned: more lyric sources, more settings, and a Gradle wrapper.
+* More lyric sources
+* More settings
+* A Gradle wrapper
 
 ## License
 
 Lyrvo is free software under the [GNU General Public License v3.0](LICENSE) (GPL-3.0). You can use, study,
 change and share it, and anyone who shares a changed version must also share its source under the same license.
-Third-party libraries keep their own licenses (for example Kuromoji, Apache 2.0).
+Third-party libraries keep their own licenses.
