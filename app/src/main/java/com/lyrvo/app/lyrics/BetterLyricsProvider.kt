@@ -31,19 +31,42 @@ internal object BetterLyricsApi {
 
     /**
      * Returns the body, or null when the API has nothing for this song. 401 means "not cached and the server
-     * wants a key" (keys are not issued to new users) and 503 means "cache-only mode"; both just mean no lyrics here.
+     * wants a key" (keys are not issued to new users), 503 means "cache-only mode" and 404 means nothing found.
+     * Any other error status is read for its message: the KuGou and QQ routes answer a song they cannot find with
+     * a JSON body like {"error":"kugou: no songs found for: ..."}, whatever the status code is.
      */
     suspend fun get(url: String): String? {
         val now = System.currentTimeMillis()
         if (now < pausedUntil) {
             throw IOException("resting for ${(pausedUntil - now) / 1000} s after HTTP 429 (too many requests)")
         }
-        try {
-            return Http.get(url, soft = setOf(401, 503))
-        } catch (e: IOException) {
-            if (e.message?.startsWith("HTTP 429") == true) pausedUntil = System.currentTimeMillis() + PAUSE_MS
-            throw e
+        val reply = Http.getReply(url)
+        val code = reply.code
+        return when {
+            code in 200..299 -> reply.body
+            code == 401 || code == 404 || code == 503 -> null
+            code == 429 -> {
+                pausedUntil = System.currentTimeMillis() + PAUSE_MS
+                throw IOException("HTTP 429: too many requests, try again later")
+            }
+            nothingFound(errorMessage(reply.body)) -> null
+            else -> {
+                val message = errorMessage(reply.body)
+                throw IOException("HTTP $code" + if (message.isBlank()) "" else ": " + message.take(120))
+            }
         }
+    }
+
+    private fun errorMessage(body: String): String =
+        try {
+            JSONObject(body).optString("error", "")
+        } catch (e: JSONException) {
+            ""
+        }
+
+    private fun nothingFound(message: String): Boolean {
+        val m = message.lowercase()
+        return "no songs found" in m || "not found" in m || "no lyrics" in m
     }
 
     fun json(body: String): JSONObject =

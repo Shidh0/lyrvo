@@ -49,8 +49,13 @@ object QrcParser {
             val wordStart = t.groupValues[1].toLongOrNull()
             val wordLength = t.groupValues[2].toLongOrNull()
             if (wordStart != null && wordLength != null && text.isNotEmpty()) {
-                // length 0 happens; the word then ends where it starts and the screen uses the next word's start
-                words.add(Word(wordStart, if (wordLength > 0) wordStart + wordLength else wordStart, text))
+                if (text.isBlank()) {
+                    // title and credit lines give every space its own timing token: keep it with the word before
+                    if (words.isNotEmpty()) words[words.lastIndex] = words.last().copy(text = words.last().text + text)
+                } else {
+                    // length 0 happens; the word then ends where it starts and the screen uses the next word's start
+                    words.add(Word(wordStart, if (wordLength > 0) wordStart + wordLength else wordStart, text))
+                }
             }
             textStart = t.range.last + 1
         }

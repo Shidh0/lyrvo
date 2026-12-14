@@ -27,6 +27,7 @@ object TtmlParser {
             val words = ArrayList<Word>()
             var spanDepth = 0
             var skipDepth = 0
+            var timedDepth = -1 // depth of the open span that carries the current word's timing
             var spanBegin = -1L
             var spanEnd = -1L
             val spanText = StringBuilder()
@@ -97,6 +98,7 @@ object TtmlParser {
                         words.clear()
                         spanDepth = 0
                         skipDepth = 0
+                        timedDepth = -1
                     } else if (tag == "span" && inP) {
                         val role = attr(parser, "role")
                         if (skipDepth > 0) {
@@ -114,10 +116,16 @@ object TtmlParser {
                                 else -> ""
                             }
                         } else {
-                            if (spanDepth == 0) {
-                                spanBegin = parseTime(parser.getAttributeValue(null, "begin"))
-                                spanEnd = parseTime(parser.getAttributeValue(null, "end"))
-                                spanText.setLength(0)
+                            // A span with its own begin time is one word. A wrapper without one (the x-bg
+                            // background-vocal span) only holds timed spans, and those become the words.
+                            if (timedDepth < 0) {
+                                val begin = parseTime(parser.getAttributeValue(null, "begin"))
+                                if (begin >= 0) {
+                                    spanBegin = begin
+                                    spanEnd = parseTime(parser.getAttributeValue(null, "end"))
+                                    spanText.setLength(0)
+                                    timedDepth = spanDepth + 1
+                                }
                             }
                             spanDepth++
                         }
@@ -137,7 +145,7 @@ object TtmlParser {
                     } else if (inP) {
                         val t = parser.text
                         pText.append(t)
-                        if (spanDepth > 0) {
+                        if (timedDepth >= 0) {
                             spanText.append(t)
                         } else if (words.isNotEmpty() && !t.contains('\n') && t.contains(' ')) {
                             // a space between two timed spans = word boundary
@@ -174,11 +182,12 @@ object TtmlParser {
                                 skipRole = ""
                             }
                         } else if (spanDepth > 0) {
-                            spanDepth--
-                            if (spanDepth == 0 && spanBegin >= 0) {
+                            if (spanDepth == timedDepth) {
                                 val t = WHITESPACE.replace(spanText.toString(), " ")
                                 if (t.isNotBlank()) words.add(Word(spanBegin, spanEnd, t))
+                                timedDepth = -1
                             }
+                            spanDepth--
                         }
                     } else if (tag == "p" && inP) {
                         inP = false

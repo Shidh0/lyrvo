@@ -31,6 +31,35 @@ object Http {
         }.start()
     }
 
+    /** An answer with its status code, also for 4xx and 5xx (then [body] is the error body, possibly empty). */
+    class Reply(val code: Int, val body: String)
+
+    /** Like [get] but never throws because of the status; the caller decides what each status means. */
+    suspend fun getReply(url: String): Reply = suspendCancellableCoroutine { cont ->
+        val conn = URL(url).openConnection() as HttpURLConnection
+        cont.invokeOnCancellation { conn.disconnect() }
+        Thread {
+            try {
+                val reply = blockingReply(conn)
+                if (cont.isActive) cont.resume(reply)
+            } catch (e: Throwable) {
+                if (cont.isActive) cont.resumeWithException(e)
+            } finally {
+                conn.disconnect()
+            }
+        }.start()
+    }
+
+    private fun blockingReply(conn: HttpURLConnection): Reply {
+        conn.connectTimeout = 8_000
+        conn.readTimeout = 12_000
+        conn.setRequestProperty("User-Agent", USER_AGENT)
+        conn.setRequestProperty("Accept", "application/json")
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        return Reply(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+    }
+
     private fun blockingGet(conn: HttpURLConnection, soft: Set<Int>): String? {
         conn.connectTimeout = 8_000
         conn.readTimeout = 12_000
