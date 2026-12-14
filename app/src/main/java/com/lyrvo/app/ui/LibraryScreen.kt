@@ -85,6 +85,12 @@ import com.lyrvo.app.SongRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 
 private val AUDIO_PERMISSION =
     if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -166,9 +172,8 @@ fun LibraryScreen(
         Column(Modifier.systemBarsPadding().imePadding()) {
             val list = visible
             Header(count = list?.size, onSettings = onOpenSettings)
-            if (!list.isNullOrEmpty() && openAlbum == null && openList == null) {
-                TabChips(tab) { tab = it }
-                if (tab != 2) SearchBar(search, onChange = { search = it })
+            if (!list.isNullOrEmpty() && openAlbum == null && openList == null && tab != 2) {
+                SearchBar(search, onChange = { search = it })
             }
             Box(Modifier.weight(1f)) {
                 when {
@@ -234,6 +239,29 @@ fun LibraryScreen(
                 }
             }
             if (player.currentMediaId != null) MiniPlayer(player, onOpenPlayer)
+            if (!list.isNullOrEmpty()) {
+                // The three parts of the library, as tabs along the bottom.
+                NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
+                    NavigationBarItem(
+                        selected = tab == 0,
+                        onClick = { tab = 0; openAlbumKey = null; openPlaylistId = null },
+                        icon = { Icon(Icons.Rounded.MusicNote, contentDescription = null) },
+                        label = { Text("Songs") },
+                    )
+                    NavigationBarItem(
+                        selected = tab == 1,
+                        onClick = { tab = 1; openAlbumKey = null; openPlaylistId = null },
+                        icon = { Icon(Icons.Rounded.Album, contentDescription = null) },
+                        label = { Text("Albums") },
+                    )
+                    NavigationBarItem(
+                        selected = tab == 2,
+                        onClick = { tab = 2; openAlbumKey = null; openPlaylistId = null },
+                        icon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null) },
+                        label = { Text("Playlists") },
+                    )
+                }
+            }
         }
     }
 
@@ -406,19 +434,6 @@ internal fun SongRow(
             }
         }
         if (actions != null) SongMenu(song, actions)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TabChips(tab: Int, onTab: (Int) -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        FilterChip(selected = tab == 0, onClick = { onTab(0) }, label = { Text("Songs") })
-        FilterChip(selected = tab == 1, onClick = { onTab(1) }, label = { Text("Albums") })
-        FilterChip(selected = tab == 2, onClick = { onTab(2) }, label = { Text("Playlists") })
     }
 }
 

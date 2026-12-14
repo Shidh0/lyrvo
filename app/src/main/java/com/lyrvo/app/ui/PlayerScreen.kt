@@ -91,6 +91,18 @@ import com.lyrvo.app.lyrics.OffsetStore
 import com.lyrvo.app.lyrics.shifted
 import com.lyrvo.app.lyrics.TrackQuery
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 
 @Composable
 fun PlayerScreen(
@@ -347,11 +359,21 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
     // While the user browses the lyrics by hand the blur is off, so everything can be read; the next
     // line change takes the list back to the current line and the blur returns.
     var browsing by remember(rows) { mutableStateOf(false) }
+    var resumeTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(dragged) { if (dragged) browsing = true }
+    // After the user lets go, the list stays where they put it for a while; the Resume button (or
+    // eight quiet seconds) takes it back to the current line.
+    LaunchedEffect(browsing, dragged) {
+        if (browsing && !dragged) {
+            delay(8000)
+            browsing = false
+            resumeTick++
+        }
+    }
     // Keeps the current row at its place by following it every frame. A scroll to a fixed target
     // overshoots, because the lines above it shrink while the list is still moving.
-    LaunchedEffect(currentIndex, rows) {
-        browsing = false
+    LaunchedEffect(currentIndex, rows, resumeTick) {
+        if (browsing) return@LaunchedEffect // the user is reading somewhere else
         if (currentIndex < 0) return@LaunchedEffect
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == currentIndex }) {
             listState.scrollToItem(currentIndex) // far away (a seek): jump, then settle
@@ -384,7 +406,6 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
     }
 
     Column(Modifier.fillMaxSize()) {
-        extras.bar()
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -428,7 +449,35 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                     )
                 }
             }
+            if (browsing) {
+                ResumeButton(
+                    onClick = {
+                        browsing = false
+                        resumeTick++
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                )
+            }
         }
+        // The romanization and translation switches sit under the lyrics.
+        extras.bar()
+    }
+}
+
+/** Shown while the user has scrolled the lyrics away: jumps back to the line that is being sung. */
+@Composable
+private fun ResumeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.22f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Resume", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -497,12 +546,14 @@ private fun Controls(player: PlayerConnection) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { player.toggleShuffle() }) {
-                Icon(
-                    Icons.Rounded.Shuffle, contentDescription = "Shuffle",
-                    tint = if (player.shuffle) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                )
+            DotUnder(player.shuffle) {
+                IconButton(onClick = { player.toggleShuffle() }) {
+                    Icon(
+                        Icons.Rounded.Shuffle, contentDescription = "Shuffle",
+                        tint = if (player.shuffle) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    )
+                }
             }
             IconButton(onClick = { player.previous() }, modifier = Modifier.size(56.dp)) {
                 Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
@@ -517,13 +568,15 @@ private fun Controls(player: PlayerConnection) {
             IconButton(onClick = { player.next() }, modifier = Modifier.size(56.dp)) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
             }
-            IconButton(onClick = { player.cycleRepeat() }) {
-                Icon(
-                    if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    contentDescription = "Repeat",
-                    tint = if (player.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                )
+            DotUnder(player.repeatMode != Player.REPEAT_MODE_OFF) {
+                IconButton(onClick = { player.cycleRepeat() }) {
+                    Icon(
+                        if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        contentDescription = "Repeat",
+                        tint = if (player.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    )
+                }
             }
         }
     }
@@ -534,19 +587,82 @@ private fun SeekBar(player: PlayerConnection) {
     val position by rememberPlaybackPosition(player)
     var dragging by remember { mutableStateOf<Float?>(null) }
     val duration = player.durationMs.coerceAtLeast(1L)
-    val value = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f)
+    val fraction = (dragging ?: (position.toFloat() / duration)).coerceIn(0f, 1f)
+    val thumb by animateDpAsState(if (dragging != null) 16.dp else 10.dp, label = "seekThumb")
+    val track by animateDpAsState(if (dragging != null) 6.dp else 4.dp, label = "seekTrack")
+    val accent = MaterialTheme.colorScheme.primary
 
-    Slider(
-        value = value,
-        onValueChange = { dragging = it },
-        onValueChangeFinished = {
-            dragging?.let { player.seekTo((it * duration).toLong()) }
-            dragging = null
-        },
-    )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    // A thin track with a small round thumb; tap anywhere or drag to seek.
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .padding(horizontal = 8.dp)
+            .pointerInput(duration) {
+                detectTapGestures { o ->
+                    player.seekTo(((o.x / size.width).coerceIn(0f, 1f) * duration).toLong())
+                }
+            }
+            .pointerInput(duration) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> dragging = (o.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = {
+                        dragging?.let { player.seekTo((it * duration).toLong()) }
+                        dragging = null
+                    },
+                    onDragCancel = { dragging = null },
+                    onHorizontalDrag = { change, _ -> dragging = (change.position.x / size.width).coerceIn(0f, 1f) },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(track)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.22f)),
+        )
+        Box(
+            Modifier
+                .fillMaxWidth(fraction)
+                .height(track)
+                .clip(RoundedCornerShape(50))
+                .background(accent),
+        )
+        Box(Modifier.fillMaxWidth(fraction), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                Modifier
+                    .offset(x = thumb / 2)
+                    .size(thumb)
+                    .clip(CircleShape)
+                    .background(accent),
+            )
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text(formatTime((dragging?.times(duration))?.toLong() ?: position), style = MaterialTheme.typography.bodySmall)
         Text(formatTime(player.durationMs), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** An icon button with a small dot under it while the feature is on (shuffle, repeat). */
+@Composable
+private fun DotUnder(on: Boolean, content: @Composable () -> Unit) {
+    Box(contentAlignment = Alignment.BottomCenter) {
+        content()
+        if (on) {
+            Box(
+                Modifier
+                    .padding(bottom = 5.dp)
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
     }
 }
 

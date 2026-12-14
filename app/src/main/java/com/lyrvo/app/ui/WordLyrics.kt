@@ -492,31 +492,25 @@ private fun WordText(
 }
 
 /**
- * Playback position updated every frame. The player's reported position is only used to
- * correct drift, so the sweep stays smooth between reports. Small jumps backwards are ignored
- * (they are noise in the reported position and would make the sweep start over).
+ * Playback position updated every frame. The clock runs on its own between the player's reports and
+ * is pulled gently towards the reported position, so the word sweep never jumps or steps; only a
+ * real seek (more than 0.4 s away) moves it at once.
  */
 @Composable
 private fun rememberFramePosition(player: PlayerConnection): State<Long> {
     val state = remember { mutableStateOf(player.positionMs()) }
     LaunchedEffect(player.isPlaying, player.currentMediaId, player.seekTick) {
-        var anchorPos = player.positionMs()
-        var anchorTime = System.nanoTime()
-        state.value = anchorPos
+        var smooth = player.positionMs().toDouble()
+        var last = System.nanoTime()
+        state.value = smooth.toLong()
         while (player.isPlaying) {
             withFrameNanos { }
             val now = System.nanoTime()
-            val reported = player.positionMs()
-            val estimate = anchorPos + (now - anchorTime) / 1_000_000L
-            val diff = reported - estimate
-            val smallStepBack = diff < 0L && diff > -400L
-            if (abs(diff) > 80L && !smallStepBack) {
-                anchorPos = reported
-                anchorTime = now
-                state.value = reported
-            } else {
-                state.value = estimate
-            }
+            smooth += (now - last) / 1_000_000.0
+            last = now
+            val error = player.positionMs() - smooth
+            smooth += if (abs(error) > 400.0) error else error * 0.1
+            state.value = smooth.toLong()
         }
     }
     return state

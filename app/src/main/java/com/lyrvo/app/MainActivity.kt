@@ -20,6 +20,7 @@ import com.lyrvo.app.ui.LibraryScreen
 import com.lyrvo.app.ui.LyrvoTheme
 import com.lyrvo.app.ui.PlayerScreen
 import com.lyrvo.app.ui.SettingsScreen
+import androidx.activity.SystemBarStyle
 
 class MainActivity : ComponentActivity() {
 
@@ -30,7 +31,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is always dark (AMOLED), so the system bars always get light icons.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
 
         PlaylistStore.init(applicationContext)
         player = PlayerConnection(applicationContext)

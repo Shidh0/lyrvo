@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -262,7 +263,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
                 // ---- Library
                 item(key = "h-library") { SectionTitle("Library") }
-                item(key = "show-folder") {
+                card("show-folder") {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -306,7 +307,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         )
                     }
                 } else {
-                    itemsIndexed(list, key = { _, f -> "folder:" + f.first }) { _, entry ->
+                    cardsIndexed(list, key = { _, f -> "folder:" + f.first }) { _, entry ->
                         val folder = entry.first
                         val name = folder.substringAfterLast('/').ifEmpty { "Storage root" }
                         Row(
@@ -347,7 +348,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
-                itemsIndexed(order, key = { _, id -> "source:$id" }) { index, id ->
+                cardsIndexed(order, key = { _, id -> "source:$id" }) { index, id ->
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -390,7 +391,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
 
                 // ---- About
                 item(key = "h-more") { SectionTitle("Library and lyrics screen") }
-                item(key = "more") {
+                card("more") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
                             if (minSec == 0) "Hide short songs: off" else "Hide songs shorter than $minSec s",
@@ -454,7 +455,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                     }
                 }
                 item(key = "h-saved") { SectionTitle("Saved lyrics") }
-                item(key = "saved") {
+                card("saved") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
                             "On this phone: $auto found automatically, $manual picked by hand.",
@@ -513,7 +514,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                     }
                 }
                 item(key = "h-ja") { SectionTitle("Japanese romanization") }
-                item(key = "ja") {
+                card("ja") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
                             "Needs a one-time dictionary download (about 15 MB, from Maven Central, checked with its SHA-1). " +
@@ -540,7 +541,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                     }
                 }
                 item(key = "h-folder") { SectionTitle("Lyrics folder (backup)") }
-                item(key = "folder") {
+                card("folder") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
                             "Export saves a lossless backup of every song with saved lyrics (original data, credits and your timing offset). " +
@@ -577,12 +578,33 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                     }
                 }
                 item(key = "h-about") { SectionTitle("About") }
-                item(key = "about") { AboutBlock(version) }
+                card("about") { AboutBlock(version) }
             }
             }
         }
         }
     }
+}
+
+/** One settings group or row, drawn as a rounded card on the dark sheet. */
+@Composable
+private fun Modifier.settingsCard(): Modifier = this
+    .fillMaxWidth()
+    .padding(horizontal = 12.dp, vertical = 4.dp)
+    .clip(RoundedCornerShape(20.dp))
+    .background(MaterialTheme.colorScheme.surfaceContainer)
+    .padding(vertical = 6.dp)
+
+private fun LazyListScope.card(key: Any, content: @Composable () -> Unit) {
+    item(key = key) { Box(Modifier.settingsCard()) { content() } }
+}
+
+private fun <T> LazyListScope.cardsIndexed(
+    items: List<T>,
+    key: (Int, T) -> Any,
+    content: @Composable (Int, T) -> Unit,
+) {
+    itemsIndexed(items, key = key) { index, entry -> Box(Modifier.settingsCard()) { content(index, entry) } }
 }
 
 @Composable
