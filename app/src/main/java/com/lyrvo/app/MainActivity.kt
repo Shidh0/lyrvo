@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.lyrvo.app.ui.LibraryScreen
 import com.lyrvo.app.ui.LyrvoTheme
+import com.lyrvo.app.ui.ThemeStore
 import com.lyrvo.app.ui.PlayerScreen
 import com.lyrvo.app.ui.SettingsScreen
 import androidx.activity.SystemBarStyle
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
         )
 
         PlaylistStore.init(applicationContext)
+        ThemeStore.init(applicationContext)
         player = PlayerConnection(applicationContext)
         player.connect()
 

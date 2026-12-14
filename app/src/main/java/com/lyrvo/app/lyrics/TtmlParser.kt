@@ -28,6 +28,7 @@ object TtmlParser {
             var spanDepth = 0
             var skipDepth = 0
             var timedDepth = -1 // depth of the open span that carries the current word's timing
+            var bgDepth = -1 // depth of the open background-vocal (x-bg) span, or -1
             var spanBegin = -1L
             var spanEnd = -1L
             val spanText = StringBuilder()
@@ -99,6 +100,7 @@ object TtmlParser {
                         spanDepth = 0
                         skipDepth = 0
                         timedDepth = -1
+                        bgDepth = -1
                     } else if (tag == "span" && inP) {
                         val role = attr(parser, "role")
                         if (skipDepth > 0) {
@@ -118,6 +120,7 @@ object TtmlParser {
                         } else {
                             // A span with its own begin time is one word. A wrapper without one (the x-bg
                             // background-vocal span) only holds timed spans, and those become the words.
+                            if (role == "x-bg" && bgDepth < 0) bgDepth = spanDepth + 1
                             if (timedDepth < 0) {
                                 val begin = parseTime(parser.getAttributeValue(null, "begin"))
                                 if (begin >= 0) {
@@ -184,9 +187,10 @@ object TtmlParser {
                         } else if (spanDepth > 0) {
                             if (spanDepth == timedDepth) {
                                 val t = WHITESPACE.replace(spanText.toString(), " ")
-                                if (t.isNotBlank()) words.add(Word(spanBegin, spanEnd, t))
+                                if (t.isNotBlank()) words.add(Word(spanBegin, spanEnd, t, bg = bgDepth >= 0))
                                 timedDepth = -1
                             }
+                            if (spanDepth == bgDepth) bgDepth = -1
                             spanDepth--
                         }
                     } else if (tag == "p" && inP) {

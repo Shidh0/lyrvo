@@ -24,6 +24,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
             .build()
         session = MediaSession.Builder(this, player).build()
+        SleepTimer.attach(player)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -35,6 +36,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        SleepTimer.detach()
         session?.run {
             player.release()
             release()

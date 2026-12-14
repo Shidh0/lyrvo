@@ -9,7 +9,8 @@ data class TrackQuery(
     val durationSec: Int,
 )
 
-data class Word(val startMs: Long, val endMs: Long, val text: String)
+/** One timed word or syllable. [bg] marks a background vocal (a second voice, shown smaller). */
+data class Word(val startMs: Long, val endMs: Long, val text: String, val bg: Boolean = false)
 
 data class LyricLine(
     val timeMs: Long,

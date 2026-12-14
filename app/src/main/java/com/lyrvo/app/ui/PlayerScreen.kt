@@ -103,6 +103,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import com.lyrvo.app.SleepTimer
+import androidx.compose.ui.zIndex
 
 @Composable
 fun PlayerScreen(
@@ -230,6 +236,7 @@ fun PlayerScreen(
             )
             if (canTime && showTiming) TimingBar(offsetMs, changeOffset)
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                SleepButton(Modifier.align(Alignment.BottomStart).zIndex(1f).padding(start = 12.dp, bottom = 8.dp))
                 when (val r = result) {
                     null -> LoadingArt(mediaId)
                     is LyricsResult.Found -> {
@@ -449,6 +456,8 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                     )
                 }
             }
+            // Romanization and translation as icons, bottom right.
+            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp)) { extras.bar() }
             if (browsing) {
                 ResumeButton(
                     onClick = {
@@ -459,8 +468,6 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                 )
             }
         }
-        // The romanization and translation switches sit under the lyrics.
-        extras.bar()
     }
 }
 
@@ -503,37 +510,37 @@ private fun LyricLineRow(line: LyricLine, active: Boolean, onClick: () -> Unit) 
 @Composable
 private fun PlainLyrics(lyrics: Lyrics) {
     val extras = rememberLyricExtras(lyrics)
-    Column(Modifier.fillMaxSize()) {
-    extras.bar()
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(24.dp),
-    ) {
-        item {
-            Text(
-                "Unsynced lyrics",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
-        }
-        itemsIndexed(extras.lines) { _, line ->
-            Column(Modifier.padding(vertical = 2.dp)) {
-                Text(line.text, style = MaterialTheme.typography.bodyLarge)
-                val muted = MaterialTheme.colorScheme.onSurfaceVariant
-                if (extras.showRoman) line.romanization?.let { Text(it, color = muted) }
-                if (extras.showTranslation) line.translation?.let { Text(it, color = muted) }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 72.dp),
+        ) {
+            item {
+                Text(
+                    "Unsynced lyrics",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+            }
+            itemsIndexed(extras.lines) { _, line ->
+                Column(Modifier.padding(vertical = 2.dp)) {
+                    Text(line.text, style = MaterialTheme.typography.bodyLarge)
+                    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (extras.showRoman) line.romanization?.let { Text(it, color = muted) }
+                    if (extras.showTranslation) line.translation?.let { Text(it, color = muted) }
+                }
+            }
+            item {
+                Text(
+                    creditText(lyrics),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
             }
         }
-        item {
-            Text(
-                creditText(lyrics),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 24.dp),
-            )
-        }
-    }
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp)) { extras.bar() }
     }
 }
 
@@ -728,5 +735,44 @@ private fun LoadingArt(mediaId: String?) {
         ArtImage(mediaId, Modifier.fillMaxWidth(0.62f).aspectRatio(1f), px = 640, corner = 24.dp)
         Spacer(Modifier.size(24.dp))
         CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+    }
+}
+
+/** The sleep timer: a round button (with the time left while it runs) and the dialog to set it. */
+@Composable
+private fun SleepButton(modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val left = SleepTimer.remainingMs
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        ToolIcon(Icons.Rounded.Bedtime, "Sleep timer", SleepTimer.active) { open = true }
+        if (SleepTimer.active) {
+            Text(
+                if (SleepTimer.untilSongEnds) "Song end" else formatTime(left),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text("Sleep timer") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (SleepTimer.active) {
+                        TextButton(onClick = { SleepTimer.cancel(); open = false }) { Text("Turn off") }
+                    }
+                    for (minutes in listOf(5, 10, 15, 30, 45, 60)) {
+                        TextButton(onClick = { SleepTimer.startMinutes(minutes); open = false }) {
+                            Text("$minutes minutes")
+                        }
+                    }
+                    TextButton(onClick = { SleepTimer.startEndOfSong(); open = false }) {
+                        Text("When this song ends")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+        )
     }
 }

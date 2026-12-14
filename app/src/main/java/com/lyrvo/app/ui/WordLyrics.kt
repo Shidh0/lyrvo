@@ -226,7 +226,21 @@ fun LyricItem(
         val big = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold)
         // Lines with word timing are laid out the same way whether they are current or not.
         if (line.words.isNotEmpty()) {
-            WordLine(line.words, big, position, alignEnd, ripple = true)
+            val mainWords = remember(line) { line.words.filter { !it.bg } }
+            val bgWords = remember(line) { line.words.filter { it.bg } }
+            if (mainWords.isNotEmpty()) WordLine(mainWords, big, position, alignEnd, ripple = true)
+            // A background vocal is a second voice: smaller, under the main line.
+            if (bgWords.isNotEmpty()) {
+                Box(Modifier.padding(top = 2.dp)) {
+                    WordLine(
+                        bgWords,
+                        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        position,
+                        alignEnd,
+                        ripple = false,
+                    )
+                }
+            }
         } else {
             LineText(line, active, alignEnd)
         }

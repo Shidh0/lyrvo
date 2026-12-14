@@ -7,7 +7,8 @@ import android.content.Context
  * Saved by the song's MediaStore id.
  */
 object OffsetStore {
-    const val LIMIT_MS = 10_000
+    /** Only a safety net (one hour); the offset is no longer limited to a few seconds. */
+    const val LIMIT_MS = 3_600_000
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences("lyrvo_offsets", Context.MODE_PRIVATE)

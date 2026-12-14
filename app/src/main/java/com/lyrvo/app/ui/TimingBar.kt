@@ -29,7 +29,7 @@ fun TimingBar(offsetMs: Int, onChange: (Int) -> Unit) {
             TextButton(onClick = { onChange(0) }, enabled = offsetMs != 0) { Text("Reset") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (step in listOf(-500, -100, 100, 500)) {
+            for (step in listOf(-5000, -500, -100, 100, 500, 5000)) {
                 OutlinedButton(
                     onClick = { onChange(offsetMs + step) },
                     modifier = Modifier.weight(1f),

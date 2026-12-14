@@ -72,6 +72,22 @@ import com.lyrvo.app.SongRepository
 import com.lyrvo.app.lyrics.ProviderRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Settings: library folders, lyrics sources (on/off and order), and About. */
 @Composable
@@ -152,6 +168,13 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
     var fxMotion by remember { mutableStateOf(AppPrefs.lyricMotion(context)) }
     var fxBackdrop by remember { mutableStateOf(AppPrefs.artBackdrop(context)) }
     var gapSec by remember { mutableStateOf(AppPrefs.gapSeconds(context)) }
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = page != null) { page = null }
+    val pageTitles = mapOf(
+        "appearance" to "Appearance", "library" to "Library", "sources" to "Lyrics sources",
+        "look" to "Player and lyrics", "saved" to "Saved lyrics and backup",
+        "ja" to "Japanese romanization", "about" to "About",
+    )
     var globalMs by remember { mutableStateOf(AppPrefs.globalOffset(context)) }
     var rules by remember { mutableStateOf(AppPrefs.rulesText(context)) }
     var manualSong by remember { mutableStateOf<com.lyrvo.app.Song?>(null) }
@@ -246,11 +269,11 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
+                IconButton(onClick = { if (page != null) page = null else onClose() }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Text(
-                    "Settings",
+                    page?.let { pageTitles[it] } ?: "Settings",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -261,8 +284,29 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                 tonalElevation = 3.dp,
             ) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp)) {
-                // ---- Library
-                item(key = "h-library") { SectionTitle("Library") }
+                if (page == null) {
+                    card("cat-appearance") { CategoryRow(Icons.Rounded.Palette, "Appearance", "Background style and accent colour") { page = "appearance" } }
+                    card("cat-library") { CategoryRow(Icons.Rounded.LibraryMusic, "Library", "Folders and what the list shows") { page = "library" } }
+                    card("cat-sources") { CategoryRow(Icons.Rounded.CloudDownload, "Lyrics sources", "Where lyrics come from, and in what order") { page = "sources" } }
+                    card("cat-look") { CategoryRow(Icons.Rounded.Tune, "Player and lyrics", "Text size, effects, timing, cleaning rules") { page = "look" } }
+                    card("cat-saved") { CategoryRow(Icons.Rounded.Save, "Saved lyrics and backup", "Download for all songs, export and import") { page = "saved" } }
+                    card("cat-ja") { CategoryRow(Icons.Rounded.Translate, "Japanese romanization", "The dictionary used to romanize") { page = "ja" } }
+                    card("cat-about") { CategoryRow(Icons.Rounded.Info, "About", "Version, credits and privacy") { page = "about" } }
+                }
+                if (page == "appearance") {
+                    card("theme") {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Background", style = MaterialTheme.typography.titleSmall)
+                            Choices(ThemeStore.bases.mapIndexed { i, n -> n to i }, ThemeStore.base) { ThemeStore.setBase(it) }
+                            Text("Black saves power on AMOLED screens. Dark and Midnight are softer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Accent colour", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                ThemeStore.accents.forEachIndexed { i, a -> AccentSwatch(a, ThemeStore.accent == i) { ThemeStore.setAccent(i) } }
+                            }
+                        }
+                    }
+                }
+                if (page == "library") {
                 card("show-folder") {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -335,8 +379,9 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                     }
                 }
 
-                // ---- Lyrics sources
-                item(key = "h-sources") { SectionTitle("Lyrics sources") }
+                }
+
+                if (page == "sources") {
                 item(key = "sources-note") {
                     Text(
                         "Lyrvo asks every turned-on source at the same time and keeps the best " +
@@ -389,8 +434,9 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                     )
                 }
 
-                // ---- About
-                item(key = "h-more") { SectionTitle("Library and lyrics screen") }
+                }
+
+                if (page == "look") {
                 card("more") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
@@ -454,6 +500,8 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         }) { Text("Reset rules to defaults") }
                     }
                 }
+                }
+                if (page == "saved") {
                 item(key = "h-saved") { SectionTitle("Saved lyrics") }
                 card("saved") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -513,7 +561,8 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         }
                     }
                 }
-                item(key = "h-ja") { SectionTitle("Japanese romanization") }
+                }
+                if (page == "ja") {
                 card("ja") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Text(
@@ -540,6 +589,8 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         }) { Text(if (jaInstalled) "Delete dictionary" else "Download dictionary") }
                     }
                 }
+                }
+                if (page == "saved") {
                 item(key = "h-folder") { SectionTitle("Lyrics folder (backup)") }
                 card("folder") {
                     Column(Modifier.padding(horizontal = 16.dp)) {
@@ -577,12 +628,52 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         }
                     }
                 }
-                item(key = "h-about") { SectionTitle("About") }
+                }
+                if (page == "about") {
                 card("about") { AboutBlock(version) }
+                }
             }
             }
         }
         }
+    }
+}
+
+/** A line on the settings home: an icon, the category and a short hint; opens the category. */
+@Composable
+private fun CategoryRow(icon: ImageVector, title: String, summary: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** A round colour sample for choosing the accent colour; the chosen one has a ring and a tick. */
+@Composable
+private fun AccentSwatch(accent: Accent, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(accent.preview)
+            .then(if (selected) Modifier.border(3.dp, Color.White, CircleShape) else Modifier)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) Icon(Icons.Rounded.Check, contentDescription = accent.name + " (selected)", tint = Color.Black.copy(alpha = 0.7f))
     }
 }
 

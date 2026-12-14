@@ -27,6 +27,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 
 /** The lines to draw, with romanization and translation filled in, and what is switched on. */
 class LyricExtras(
@@ -87,37 +101,38 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
     }
 
     return LyricExtras(lines, showRoman, translationOn) {
-        Row(
-            Modifier.padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (hasRoman) FilterChip(
-                selected = showRoman,
-                onClick = {
-                    showRoman = !showRoman
-                    prefs.edit().putBoolean("roman", showRoman).apply()
-                },
-                label = { Text("Romanization") },
-            )
-            FilterChip(
-                selected = translationOn,
-                onClick = {
-                    if (!hasSource && !machineAllowed) asking = true
-                    else {
-                        if (!translationOn && machine == null) attempt++
-                        setTranslation(!translationOn)
-                    }
-                },
-                label = { Text("Translation") },
-            )
-        }
-        if (useMachine) status?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp),
-            )
+        Column(horizontalAlignment = Alignment.End) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hasRoman) ToolIcon(
+                    icon = Icons.Rounded.SortByAlpha,
+                    description = "Romanization",
+                    selected = showRoman,
+                    onClick = {
+                        showRoman = !showRoman
+                        prefs.edit().putBoolean("roman", showRoman).apply()
+                    },
+                )
+                ToolIcon(
+                    icon = Icons.Rounded.Translate,
+                    description = "Translation",
+                    selected = translationOn,
+                    onClick = {
+                        if (!hasSource && !machineAllowed) asking = true
+                        else {
+                            if (!translationOn && machine == null) attempt++
+                            setTranslation(!translationOn)
+                        }
+                    },
+                )
+            }
+            if (useMachine) status?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
         if (asking) AlertDialog(
             onDismissRequest = { asking = false },
@@ -138,6 +153,27 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
                 }) { Text("Use it") }
             },
             dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** A round icon button for the tools along the bottom of the lyrics; tinted when it is switched on. */
+@Composable
+fun ToolIcon(icon: ImageVector, description: String, selected: Boolean, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (selected) accent.copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.4f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = if (selected) accent else Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(22.dp),
         )
     }
 }
