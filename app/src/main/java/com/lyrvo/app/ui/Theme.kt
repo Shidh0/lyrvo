@@ -45,12 +45,12 @@ object ThemeStore {
         accent = p.getInt("accent", 0).coerceIn(0, accents.lastIndex)
     }
 
-    fun setBase(i: Int) {
+    fun chooseBase(i: Int) {
         base = i.coerceIn(0, bases.lastIndex)
         prefs?.edit()?.putInt("base", base)?.apply()
     }
 
-    fun setAccent(i: Int) {
+    fun chooseAccent(i: Int) {
         accent = i.coerceIn(0, accents.lastIndex)
         prefs?.edit()?.putInt("accent", accent)?.apply()
     }

@@ -297,11 +297,11 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                     card("theme") {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Background", style = MaterialTheme.typography.titleSmall)
-                            Choices(ThemeStore.bases.mapIndexed { i, n -> n to i }, ThemeStore.base) { ThemeStore.setBase(it) }
+                            Choices(ThemeStore.bases.mapIndexed { i, n -> n to i }, ThemeStore.base) { ThemeStore.chooseBase(it) }
                             Text("Black saves power on AMOLED screens. Dark and Midnight are softer.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("Accent colour", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                ThemeStore.accents.forEachIndexed { i, a -> AccentSwatch(a, ThemeStore.accent == i) { ThemeStore.setAccent(i) } }
+                                ThemeStore.accents.forEachIndexed { i, a -> AccentSwatch(a, ThemeStore.accent == i) { ThemeStore.chooseAccent(i) } }
                             }
                         }
                     }
