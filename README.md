@@ -4,6 +4,12 @@ An Android music player for the songs on your phone, with synced lyrics from sev
 Lyrics scroll in time with the music and highlight word by word when a source provides that timing.
 
 Made by [Shidh0](https://github.com/Shidh0).
+## Screenshots
+* *Taken in Version 1.6*
+<img width="720" height="1564" alt="Screenshot_20261215-131501" src="https://github.com/user-attachments/assets/925e708a-fdb8-4970-8155-5bc7f8dd77f8" />
+<img width="720" height="1564" alt="Screenshot_20261215-131506" src="https://github.com/user-attachments/assets/c5aa1dbe-b263-447b-b7b4-1c9ead28c425" />
+<img width="720" height="1569" alt="Screenshot_20261215-130135" src="https://github.com/user-attachments/assets/e9edb778-4714-4a46-bb23-50fde946b4e8" />
+<img width="720" height="1571" alt="Screenshot_20261215-130120" src="https://github.com/user-attachments/assets/6179973e-500a-47dc-8d0f-662baff6d41a" />
 
 ## Features
 
