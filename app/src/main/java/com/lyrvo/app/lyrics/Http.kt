@@ -32,15 +32,15 @@ object Http {
     }
 
     /** An answer with its status code, also for 4xx and 5xx (then [body] is the error body, possibly empty). */
-    class Reply(val code: Int, val body: String)
+    class Reply(val code: Int, val body: String, val etag: String? = null)
 
     /** Like [get] but never throws because of the status; the caller decides what each status means. */
-    suspend fun getReply(url: String): Reply = suspendCancellableCoroutine { cont ->
+    suspend fun getReply(url: String, headers: Map<String, String> = emptyMap()): Reply = suspendCancellableCoroutine { cont ->
         val conn = URL(url).openConnection() as HttpURLConnection
         cont.invokeOnCancellation { conn.disconnect() }
         Thread {
             try {
-                val reply = blockingReply(conn)
+                val reply = blockingReply(conn, headers)
                 if (cont.isActive) cont.resume(reply)
             } catch (e: Throwable) {
                 if (cont.isActive) cont.resumeWithException(e)
@@ -50,14 +50,15 @@ object Http {
         }.start()
     }
 
-    private fun blockingReply(conn: HttpURLConnection): Reply {
+    private fun blockingReply(conn: HttpURLConnection, headers: Map<String, String>): Reply {
         conn.connectTimeout = 8_000
         conn.readTimeout = 12_000
         conn.setRequestProperty("User-Agent", USER_AGENT)
         conn.setRequestProperty("Accept", "application/json")
+        for ((name, value) in headers) conn.setRequestProperty(name, value)
         val code = conn.responseCode
         val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        return Reply(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+        return Reply(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty(), conn.getHeaderField("ETag"))
     }
 
     private fun blockingGet(conn: HttpURLConnection, soft: Set<Int>): String? {

@@ -8,7 +8,7 @@ class ProviderRegistry private constructor(context: Context) {
 
     /** Add new providers here. */
     val all: List<LyricsProvider> = listOf(
-        LrclibProvider(), UnisonProvider(),
+        LrclibProvider(), UnisonProvider(), AmllProvider(context.applicationContext),
         BetterLyricsProvider(), BetterLyricsKugouProvider(), BetterLyricsQqProvider(),
     )
     private val byId = all.associateBy { it.id }

@@ -21,7 +21,7 @@ Made by [Shidh0](https://github.com/Shidh0).
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
 - Lyrics glow softly as each word is sung, long words ripple, the next line comes into focus just before it is sung
 - Searches the library by title, artist or album, and lets you hide or show folders
-- Gets lyrics from **LRCLIB**, **Unison** and the **Better Lyrics API** (and, if you turn them on, its KuGou and QQ Music routes), asking all enabled sources
+- Gets lyrics from **LRCLIB**, **Unison**, **AMLL TTML DB** and the **Better Lyrics API** (and, if you turn them on, its KuGou and QQ Music routes), asking all enabled sources
   at once and keeping the best result (word by word first, then line by line, then plain text)
 - Word-by-word highlighting where a source has word timing
 - Careful matching of your tags: cleans messy titles, and when nothing is found tries other spellings, the first of several artists and a title-only lookup (which also finds songs with no artist tag)
@@ -44,6 +44,7 @@ Made by [Shidh0](https://github.com/Shidh0).
 |---|---|
 | [LRCLIB](https://lrclib.net) | Plain, line-synced and word-synced lyrics |
 | [Unison](https://unison.betterlyrics.org) | Community lyrics, including word-by-word |
+| [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) | Public-domain (CC0) word-by-word lyrics made by a community, mostly Japanese, Chinese and game music plus some pop. Your song is matched on your phone against a small index, so nothing about it is sent (on by default) |
 | [Better Lyrics API](https://docs.betterlyrics.org) | Word-by-word lyrics for songs already cached by Better Lyrics users (on by default) |
 | Better Lyrics API, KuGou route | Line-by-line lyrics from KuGou Music, relayed by Better Lyrics (off by default) |
 | Better Lyrics API, QQ Music route | Word-by-word lyrics from QQ Music, relayed by Better Lyrics (off by default) |

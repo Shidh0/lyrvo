@@ -110,8 +110,18 @@ object MetadataCleaner {
         NAME_TOKEN.findAll(normalize(s).lowercase()).map { it.value }
             .filter { it.length > 1 && it !in STOP_WORDS }.toSet()
 
-    /** True when two artist names share at least one real word ("Hatsune Miku, Teto" and "Hatsune Miku"). */
-    fun sameArtist(a: String, b: String): Boolean = nameTokens(a).intersect(nameTokens(b)).isNotEmpty()
+    /**
+     * True when two artist names share at least one real word ("Hatsune Miku, Teto" and "Hatsune Miku"), or when one
+     * name from each side is the same name written without separators. The second rule is for names made of single
+     * letters or symbols ("S.H.E", "B'z", "H△G"), which have no real word to compare.
+     */
+    fun sameArtist(a: String, b: String): Boolean {
+        if (nameTokens(a).intersect(nameTokens(b)).isNotEmpty()) return true
+        val whole = splitArtists(b).map { compact(it) }.filter { it.isNotEmpty() }.toSet()
+        return splitArtists(a).any { compact(it) in whole }
+    }
+
+    private fun compact(s: String): String = normalize(s).lowercase().filter { it.isLetterOrDigit() }
 
     /** "Artist - Song" in the title tag becomes "Song". */
     private fun stripArtistPrefix(title: String, artist: String): String {
