@@ -11,12 +11,12 @@ Made by [Shidh0](https://github.com/Shidh0).
 - Album art in the song list, the mini player and the player, which sits on a blurred, colourful backdrop made from the art
 - Songs, Albums and Playlists tabs along the bottom: browse by album, open an album and play it
 - Always dark: pure black (AMOLED), Dark or Midnight backgrounds and eight accent colours to choose from (Settings > Appearance)
-- A sleep timer (5 to 60 minutes, or when the song ends) that fades the music out
+- A sleep timer (5 to 60 minutes, or when the song ends) that fades the music out; the moon button is in the player's top bar
 - Settings sorted into categories
 - Album art in the notification and on the lock screen, a seekable bar on the mini player, a thin seek bar with a small thumb in the player, and a dot under shuffle and repeat when they are on
 - Settings to turn the album-art backdrop, the shrink-and-fade and the blur of lyric lines off
 - Favourites and playlists: a heart button in the player and a ⋮ menu on every song; make, rename and delete playlists (saved on the phone)
-- A Resume button appears when you scroll the lyrics away; romanization and translation are icons at the bottom right of the lyrics
+- A Resume button appears when you scroll the lyrics away; romanization and translation are icons at the bottom right of the lyrics, next to small minus and plus buttons for the lyrics timing; the Google Translate switch is in the lyrics info panel
 - Background vocals of a song (a second voice) are shown smaller under the main line; the lyrics timing can be moved by any amount
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
 - Lyrics glow softly as each word is sung, long words ripple, the next line comes into focus just before it is sung

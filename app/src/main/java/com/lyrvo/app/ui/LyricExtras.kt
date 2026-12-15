@@ -41,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.content.SharedPreferences
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.Dp
 
 /** The lines to draw, with romanization and translation filled in, and what is switched on. */
 class LyricExtras(
@@ -57,7 +60,7 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
     val prefs = remember { context.getSharedPreferences("display", Context.MODE_PRIVATE) }
     var showRoman by remember { mutableStateOf(prefs.getBoolean("roman", true)) }
     var showTranslation by remember { mutableStateOf(prefs.getBoolean("translation", true)) }
-    var machineAllowed by remember { mutableStateOf(prefs.getBoolean("machine", false)) }
+    val machineAllowed = MachineTranslation.allowed
     var asking by remember { mutableStateOf(false) }
 
     var romanized by remember(lyrics) { mutableStateOf(lyrics.lines) }
@@ -69,21 +72,22 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
     val hasSource = remember(lyrics) { lyrics.lines.any { it.translation != null } }
     val useMachine = !hasSource && machineAllowed && showTranslation
     var machine by remember(lyrics) { mutableStateOf<Map<Int, String>?>(null) }
-    var status by remember(lyrics) { mutableStateOf<String?>(null) }
     var attempt by remember(lyrics) { mutableStateOf(0) }
     val language = Locale.getDefault().language
 
+    // What happens with Google Translate is shown in the lyrics info panel, not on the lyrics.
+    LaunchedEffect(lyrics) { MachineTranslation.report(null) }
     LaunchedEffect(lyrics, useMachine, attempt) {
         if (!useMachine || machine != null) return@LaunchedEffect
-        status = "Translating…"
+        MachineTranslation.report("Translating…")
         try {
             val result = Translator(context.applicationContext).translate(lyrics.lines, language)
             machine = result
-            status = if (result.isEmpty()) "Nothing to translate" else "Machine translation by Google"
+            MachineTranslation.report(if (result.isEmpty()) "Nothing to translate" else "Done: machine translation by Google")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            status = "Translation failed: ${e.message}. Tap Translation twice to retry."
+            MachineTranslation.report("Translation failed: ${e.message}. Switch the Translation icon off and on to retry.")
         }
     }
 
@@ -117,20 +121,12 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
                     description = "Translation",
                     selected = translationOn,
                     onClick = {
-                        if (!hasSource && !machineAllowed) asking = true
+                        if (!hasSource && !MachineTranslation.allowed) asking = true
                         else {
                             if (!translationOn && machine == null) attempt++
                             setTranslation(!translationOn)
                         }
                     },
-                )
-            }
-            if (useMachine) status?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
@@ -147,8 +143,7 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
             confirmButton = {
                 TextButton(onClick = {
                     asking = false
-                    machineAllowed = true
-                    prefs.edit().putBoolean("machine", true).apply()
+                    MachineTranslation.allow(true)
                     setTranslation(true)
                 }) { Text("Use it") }
             },
@@ -157,14 +152,50 @@ fun rememberLyricExtras(lyrics: Lyrics): LyricExtras {
     }
 }
 
-/** A round icon button for the tools along the bottom of the lyrics; tinted when it is switched on. */
+/**
+ * Whether lyrics whose source has no translation may be sent to Google Translate, and how it is going for
+ * the song on screen. The switch and the status are in the lyrics info panel. Saved in prefs "display".
+ */
+object MachineTranslation {
+    var allowed by mutableStateOf(false)
+        private set
+
+    var status by mutableStateOf<String?>(null)
+        private set
+
+    private var prefs: SharedPreferences? = null
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("display", Context.MODE_PRIVATE)
+        prefs = p
+        allowed = p.getBoolean("machine", false)
+    }
+
+    fun allow(on: Boolean) {
+        allowed = on
+        prefs?.edit()?.putBoolean("machine", on)?.apply()
+    }
+
+    fun report(text: String?) {
+        status = text
+    }
+}
+
+/** A rounded square icon button for the tools along the bottom of the lyrics; tinted when it is switched on. */
 @Composable
-fun ToolIcon(icon: ImageVector, description: String, selected: Boolean, onClick: () -> Unit) {
+fun ToolIcon(
+    icon: ImageVector,
+    description: String,
+    selected: Boolean,
+    size: Dp = 44.dp,
+    onClick: () -> Unit,
+) {
     val accent = MaterialTheme.colorScheme.primary
     Box(
         Modifier
-            .size(44.dp)
-            .clip(CircleShape)
+            .size(size)
+            .clip(RoundedCornerShape(14.dp))
             .background(if (selected) accent.copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.4f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

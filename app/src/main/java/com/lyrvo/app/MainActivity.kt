@@ -22,6 +22,7 @@ import com.lyrvo.app.ui.ThemeStore
 import com.lyrvo.app.ui.PlayerScreen
 import com.lyrvo.app.ui.SettingsScreen
 import androidx.activity.SystemBarStyle
+import com.lyrvo.app.ui.MachineTranslation
 
 class MainActivity : ComponentActivity() {
 
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
 
         PlaylistStore.init(applicationContext)
         ThemeStore.init(applicationContext)
+        MachineTranslation.init(applicationContext)
         player = PlayerConnection(applicationContext)
         player.connect()
 

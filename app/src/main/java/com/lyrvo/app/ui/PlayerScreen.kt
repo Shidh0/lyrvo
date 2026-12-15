@@ -109,6 +109,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import com.lyrvo.app.SleepTimer
 import androidx.compose.ui.zIndex
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 
 @Composable
 fun PlayerScreen(
@@ -141,6 +143,7 @@ fun PlayerScreen(
     }
     var result by remember { mutableStateOf<LyricsResult?>(null) }
     var showTiming by remember(mediaId) { mutableStateOf(false) }
+    var sleepOpen by remember { mutableStateOf(false) }
     // Per-song lyrics timing; positive shows the lyrics earlier.
     val globalOffset = remember { AppPrefs.globalOffset(context) }
     val view = LocalView.current
@@ -230,20 +233,28 @@ fun PlayerScreen(
                 player,
                 onClose,
                 onInfo = { showInfo = true },
-                onTiming = if (canTime) ({ showTiming = !showTiming }) else null,
+                onSleep = { sleepOpen = true },
+                sleepOn = SleepTimer.active,
                 favorite = favId != null && favId in PlaylistStore.data.favorites,
                 onFavorite = if (favId != null) ({ PlaylistStore.toggleFavorite(favId) }) else null,
             )
+            if (SleepTimer.active) SleepChip { sleepOpen = true }
             if (canTime && showTiming) TimingBar(offsetMs, changeOffset)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                SleepButton(Modifier.align(Alignment.BottomStart).zIndex(1f).padding(start = 12.dp, bottom = 8.dp))
                 when (val r = result) {
                     null -> LoadingArt(mediaId)
                     is LyricsResult.Found -> {
                         val d = LocalDensity.current
                         CompositionLocalProvider(
                             LocalDensity provides Density(d.density, d.fontScale * AppPrefs.textScale(context) * LYRIC_BASE_SCALE),
-                        ) { LyricsView(r.lyrics, player, offsetMs + globalOffset) }
+                        ) {
+                            LyricsView(
+                                r.lyrics, player, offsetMs + globalOffset,
+                                songOffsetMs = offsetMs,
+                                onOffsetChange = changeOffset,
+                                onTimingToggle = { showTiming = !showTiming },
+                            )
+                        }
                     }
                     is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { picked = null; retry++ }, onSearch = openManual)
                     is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = { picked = null; retry++ }, onSearch = openManual)
@@ -252,6 +263,7 @@ fun PlayerScreen(
             Controls(player)
         }
         }
+        if (sleepOpen) SleepDialog { sleepOpen = false }
         if (showInfo) LyricsInfoSheet(
             result = result,
             onRefresh = { mediaId?.let { repo.clear(it) }; picked = null; retry++ },
@@ -342,7 +354,14 @@ private fun Message(text: String, action: String? = null, onAction: () -> Unit =
 }
 
 @Composable
-private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) {
+private fun LyricsView(
+    lyrics: Lyrics,
+    player: PlayerConnection,
+    offsetMs: Int,
+    songOffsetMs: Int,
+    onOffsetChange: (Int) -> Unit,
+    onTimingToggle: () -> Unit,
+) {
     if (!lyrics.synced) {
         PlainLyrics(lyrics)
         return
@@ -456,15 +475,22 @@ private fun LyricsView(lyrics: Lyrics, player: PlayerConnection, offsetMs: Int) 
                     )
                 }
             }
-            // Romanization and translation as icons, bottom right.
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp)) { extras.bar() }
+            // Along the bottom right: a small offset control, then romanization and translation as icons.
+            Row(
+                Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OffsetTools(songOffsetMs, onOffsetChange, onTimingToggle)
+                extras.bar()
+            }
             if (browsing) {
                 ResumeButton(
                     onClick = {
                         browsing = false
                         resumeTick++
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 64.dp),
                 )
             }
         }
@@ -738,41 +764,69 @@ private fun LoadingArt(mediaId: String?) {
     }
 }
 
-/** The sleep timer: a round button (with the time left while it runs) and the dialog to set it. */
+/** The sleep timer choices. */
 @Composable
-private fun SleepButton(modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    val left = SleepTimer.remainingMs
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        ToolIcon(Icons.Rounded.Bedtime, "Sleep timer", SleepTimer.active) { open = true }
-        if (SleepTimer.active) {
+private fun SleepDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sleep timer") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (SleepTimer.active) {
+                    TextButton(onClick = { SleepTimer.cancel(); onDismiss() }) { Text("Turn off") }
+                }
+                for (minutes in listOf(5, 10, 15, 30, 45, 60)) {
+                    TextButton(onClick = { SleepTimer.startMinutes(minutes); onDismiss() }) {
+                        Text("$minutes minutes")
+                    }
+                }
+                TextButton(onClick = { SleepTimer.startEndOfSong(); onDismiss() }) {
+                    Text("When this song ends")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+/** A small pill under the top bar while a sleep timer runs; tap it to change or turn it off. */
+@Composable
+private fun SleepChip(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.Center) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.14f))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Rounded.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
             Text(
-                if (SleepTimer.untilSongEnds) "Song end" else formatTime(left),
+                if (SleepTimer.untilSongEnds) "Stops when the song ends" else "Stops in ${formatTime(SleepTimer.remainingMs)}",
                 style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(start = 8.dp),
             )
         }
     }
-    if (open) {
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text("Sleep timer") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (SleepTimer.active) {
-                        TextButton(onClick = { SleepTimer.cancel(); open = false }) { Text("Turn off") }
-                    }
-                    for (minutes in listOf(5, 10, 15, 30, 45, 60)) {
-                        TextButton(onClick = { SleepTimer.startMinutes(minutes); open = false }) {
-                            Text("$minutes minutes")
-                        }
-                    }
-                    TextButton(onClick = { SleepTimer.startEndOfSong(); open = false }) {
-                        Text("When this song ends")
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } },
+}
+
+/**
+ * Small minus and plus buttons that move this song's lyrics 0.1 s later or earlier; the number between them
+ * opens the full timing bar (bigger steps and reset).
+ */
+@Composable
+private fun OffsetTools(offsetMs: Int, onChange: (Int) -> Unit, onOpen: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToolIcon(Icons.Rounded.Remove, "Show the lyrics later", false, 36.dp) { onChange(offsetMs - 100) }
+        Text(
+            if (offsetMs == 0) "0.0s" else "%+.1fs".format(offsetMs / 1000f),
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpen)
+                .padding(horizontal = 6.dp, vertical = 8.dp),
         )
+        ToolIcon(Icons.Rounded.Add, "Show the lyrics earlier", false, 36.dp) { onChange(offsetMs + 100) }
     }
 }

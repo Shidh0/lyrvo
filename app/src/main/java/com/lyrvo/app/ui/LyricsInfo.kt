@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import com.lyrvo.app.PlayerConnection
 import com.lyrvo.app.lyrics.Lyrics
 import com.lyrvo.app.lyrics.LyricsResult
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Switch
 
 /** Player top bar: close button, song title and artist, and an info button. */
 @Composable
@@ -46,7 +49,8 @@ fun PlayerTopBar(
     player: PlayerConnection,
     onClose: () -> Unit,
     onInfo: () -> Unit,
-    onTiming: (() -> Unit)? = null,
+    onSleep: () -> Unit,
+    sleepOn: Boolean = false,
     favorite: Boolean = false,
     onFavorite: (() -> Unit)? = null,
 ) {
@@ -82,10 +86,12 @@ fun PlayerTopBar(
                 )
             }
         }
-        if (onTiming != null) {
-            IconButton(onClick = onTiming) {
-                Icon(Icons.Rounded.Timer, contentDescription = "Lyrics timing")
-            }
+        IconButton(onClick = onSleep) {
+            Icon(
+                Icons.Rounded.Bedtime,
+                contentDescription = "Sleep timer",
+                tint = if (sleepOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
         }
         IconButton(onClick = onInfo) {
             Icon(Icons.Rounded.Info, contentDescription = "Lyrics info and options")
@@ -127,6 +133,31 @@ fun LyricsInfoSheet(
                             if (result.fromCache) "From the saved copy on this phone. Refresh to ask the sources again."
                             else "Just fetched from the sources below.",
                         )
+                    }
+                    InfoLine("Translation") {
+                        if (l.lines.any { it.translation != null }) {
+                            Text("Comes with the lyrics from the source.")
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Machine translation (Google Translate)")
+                                    Text(
+                                        "Sends the lyric text to Google Translate and saves the result on this phone.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(checked = MachineTranslation.allowed, onCheckedChange = { MachineTranslation.allow(it) })
+                            }
+                            Text(
+                                MachineTranslation.status
+                                    ?: if (MachineTranslation.allowed) "On. Turn the Translation icon on to translate this song."
+                                    else "Off. Nothing is sent to Google.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
                     if (result.reports.isNotEmpty()) {
                         Text(
