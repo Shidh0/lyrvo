@@ -12,8 +12,8 @@ android {
         applicationId = "com.lyrvo.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.8"
+        versionCode = 30
+        versionName = "1.9"
     }
 
     // Without a release key (for example a fork) the release build is signed with the debug key so it still installs.
@@ -59,6 +59,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")

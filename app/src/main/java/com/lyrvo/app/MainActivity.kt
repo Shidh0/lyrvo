@@ -6,6 +6,15 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -33,6 +42,14 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Splash: the icon on purple, which fades and grows away when the app is ready.
+        val splash = installSplashScreen()
+        splash.setOnExitAnimationListener { provider ->
+            provider.view.animate()
+                .alpha(0f).scaleX(1.12f).scaleY(1.12f).setDuration(350L)
+                .withEndAction { provider.remove() }
+                .start()
+        }
         super.onCreate(savedInstanceState)
         // The app is always dark (AMOLED), so the system bars always get light icons.
         enableEdgeToEdge(
@@ -66,7 +83,11 @@ class MainActivity : ComponentActivity() {
                     onOpenPlayer = { showPlayer = true },
                     onOpenSettings = { showSettings = true },
                 )
-                if (showPlayer && player.currentMediaId != null) {
+                AnimatedVisibility(
+                    visible = showPlayer && player.currentMediaId != null,
+                    enter = slideInVertically(tween(340)) { it } + fadeIn(tween(260)),
+                    exit = slideOutVertically(tween(280)) { it } + fadeOut(tween(220)),
+                ) {
                     BackHandler { showPlayer = false }
                     PlayerScreen(
                         player,
@@ -75,7 +96,11 @@ class MainActivity : ComponentActivity() {
                         onPreviewUsed = { preview = null },
                     )
                 }
-                if (showSettings) {
+                AnimatedVisibility(
+                    visible = showSettings,
+                    enter = slideInHorizontally(tween(300)) { it } + fadeIn(tween(240)),
+                    exit = slideOutHorizontally(tween(260)) { it } + fadeOut(tween(200)),
+                ) {
                     BackHandler { showSettings = false; libraryVersion++ }
                     SettingsScreen(
                         onClose = { showSettings = false; libraryVersion++ },

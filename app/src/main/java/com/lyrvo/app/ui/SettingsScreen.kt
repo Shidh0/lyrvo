@@ -169,6 +169,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
     var fxBlur by remember { mutableStateOf(AppPrefs.lyricBlur(context)) }
     var fxMotion by remember { mutableStateOf(AppPrefs.lyricMotion(context)) }
     var fxBackdrop by remember { mutableStateOf(AppPrefs.artBackdrop(context)) }
+    var fxGlow by remember { mutableStateOf(AppPrefs.motionFx(context)) }
     var gapSec by remember { mutableStateOf(AppPrefs.gapSeconds(context)) }
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = page != null) { page = null }
@@ -467,6 +468,10 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Album-art backdrop", Modifier.weight(1f))
                             Switch(checked = fxBackdrop, onCheckedChange = { fxBackdrop = it; AppPrefs.setArtBackdrop(context, it) })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Moving glow and equalizer bars", Modifier.weight(1f))
+                            Switch(checked = fxGlow, onCheckedChange = { fxGlow = it; AppPrefs.setMotionFx(context, it) })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Shrink and fade nearby lines", Modifier.weight(1f))

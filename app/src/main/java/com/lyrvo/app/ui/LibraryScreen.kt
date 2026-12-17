@@ -53,6 +53,13 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -130,6 +137,7 @@ fun LibraryScreen(
     var deleteTarget by remember { mutableStateOf<PlaylistView?>(null) }
     var addTarget by remember { mutableStateOf<Song?>(null) }
     val focus = LocalFocusManager.current
+    SideEffect { NowPlaying.playing = player.isPlaying }
     BackHandler(enabled = search.isNotEmpty()) {
         search = ""
         focus.clearFocus()
@@ -260,7 +268,13 @@ fun LibraryScreen(
                     }
                 }
             }
-            if (player.currentMediaId != null) MiniPlayer(player, onOpenPlayer)
+            AnimatedVisibility(
+                visible = player.currentMediaId != null,
+                enter = slideInVertically(tween(280)) { it } + fadeIn(tween(280)),
+                exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(220)),
+            ) {
+                MiniPlayer(player, onOpenPlayer)
+            }
             if (!list.isNullOrEmpty()) {
                 // The three parts of the library, as tabs along the bottom.
                 NavigationBar(windowInsets = WindowInsets(0, 0, 0, 0)) {
@@ -454,6 +468,9 @@ internal fun SongRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        if (isCurrent) {
+            EqualizerBars(NowPlaying.playing, MaterialTheme.colorScheme.primary, Modifier.padding(horizontal = 8.dp))
         }
         if (actions != null) SongMenu(song, actions)
     }

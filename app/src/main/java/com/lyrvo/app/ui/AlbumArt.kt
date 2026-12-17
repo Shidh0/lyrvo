@@ -252,6 +252,7 @@ fun ArtBackground(songId: String?, modifier: Modifier = Modifier) {
                 Box(Modifier.fillMaxSize())
             }
         }
+        DriftingGlow(tint)
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(

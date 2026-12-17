@@ -25,6 +25,7 @@ Made by [Shidh0](https://github.com/Shidh0).
 - A queue view (the queue button in the player): jump to a song, move it up or down, or remove it; "Play next" and "Add to queue" in the ⋮ menu of every song
 - Playlists can be played in shuffled order and reordered with arrows; hiding a folder in Settings also takes its songs out of the queue that is playing
 - The open player and Settings stay open when you turn the phone
+- A splash screen (the icon on purple that fades and grows away), screens that slide in and out, a mini player that slides up, a slowly drifting glow in the song's colours behind the lyrics, and dancing equalizer bars on the song that is playing (Settings > Player and lyrics can turn the glow and bars off)
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
 - Lyrics glow softly as each word is sung
 - Gets lyrics from **LRCLIB**, **Unison**, **AMLL TTML DB** and the **Better Lyrics API** (and, if you turn them on, its KuGou and QQ Music routes), asking all enabled sources

@@ -16,6 +16,9 @@ object AppPrefs {
     fun setLyricBlur(c: Context, v: Boolean) = p(c).edit().putBoolean("lyric_blur", v).apply()
     fun lyricMotion(c: Context) = p(c).getBoolean("lyric_motion", true)
     fun setLyricMotion(c: Context, v: Boolean) = p(c).edit().putBoolean("lyric_motion", v).apply()
+    /** Moving glow on the player backdrop and dancing equalizer bars. */
+    fun motionFx(c: Context) = p(c).getBoolean("motion_fx", true)
+    fun setMotionFx(c: Context, v: Boolean) = p(c).edit().putBoolean("motion_fx", v).apply()
     fun artBackdrop(c: Context) = p(c).getBoolean("art_backdrop", true)
     fun setArtBackdrop(c: Context, v: Boolean) = p(c).edit().putBoolean("art_backdrop", v).apply()
 
