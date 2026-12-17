@@ -72,6 +72,24 @@ object PlaylistStore {
         )
     }
 
+    /** Swaps two songs of a playlist (used by the reorder arrows). */
+    fun swapSongs(playlistId: String, a: Long, b: Long) {
+        commit(
+            PlaylistData(
+                data.favorites,
+                data.lists.map { pl ->
+                    if (pl.id != playlistId) pl else {
+                        val ids = pl.songIds.toMutableList()
+                        val i = ids.indexOf(a)
+                        val j = ids.indexOf(b)
+                        if (i >= 0 && j >= 0) { ids[i] = b; ids[j] = a }
+                        Playlist(pl.id, pl.name, ids)
+                    }
+                },
+            ),
+        )
+    }
+
     private fun commit(d: PlaylistData) {
         data = d
         prefs?.edit()?.putString("data", toJson(d))?.apply()

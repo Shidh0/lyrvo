@@ -12,8 +12,8 @@ android {
         applicationId = "com.lyrvo.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "1.7"
+        versionCode = 29
+        versionName = "1.8"
     }
 
     // Without a release key (for example a fork) the release build is signed with the debug key so it still installs.

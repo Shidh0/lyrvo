@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.lyrvo.app.ui.LibraryScreen
@@ -54,8 +55,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             LyrvoTheme {
-                var showPlayer by remember { mutableStateOf(false) }
-                var showSettings by remember { mutableStateOf(false) }
+                var showPlayer by rememberSaveable { mutableStateOf(false) }
+                var showSettings by rememberSaveable { mutableStateOf(false) }
                 var preview by remember { mutableStateOf<Pair<String, Lyrics>?>(null) }
                 // Changes when Settings closes, so the library re-reads its folder choices.
                 var libraryVersion by remember { mutableIntStateOf(0) }

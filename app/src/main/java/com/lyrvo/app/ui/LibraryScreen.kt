@@ -141,7 +141,13 @@ fun LibraryScreen(
     val visible = remember(songs, hidden, minSec) {
         songs?.filter { it.folder !in hidden && it.durationMs >= minSec * 1000L }
     }
-    LaunchedEffect(visible, player.connected) { visible?.let { player.restoreLast(it) } }
+    LaunchedEffect(visible, player.connected) {
+        visible?.let { v ->
+            player.restoreLast(v)
+            // A folder hidden in Settings also leaves the queue that is playing (the song playing stays).
+            if (player.connected) player.keepOnly(v.map { it.id.toString() }.toSet())
+        }
+    }
     val shown = remember(visible, search) { visible?.let { filterSongs(it, search) } }
     val albums = remember(visible) { visible?.let { buildAlbums(it) } }
     val shownAlbums = remember(albums, search) { albums?.let { filterAlbums(it, search) } }
@@ -161,9 +167,19 @@ fun LibraryScreen(
         else -> listViews.firstOrNull { it.id == openPlaylistId }
     }
     BackHandler(enabled = openList != null) { openPlaylistId = null }
-    val songActions = SongActions(onAddToPlaylist = { addTarget = it })
+    val playNext: (Song) -> Unit = {
+        player.playNext(it)
+        Toast.makeText(context, "Plays next", Toast.LENGTH_SHORT).show()
+    }
+    val addToQueue: (Song) -> Unit = {
+        player.addToQueue(it)
+        Toast.makeText(context, "Added to the queue", Toast.LENGTH_SHORT).show()
+    }
+    val songActions = SongActions(onAddToPlaylist = { addTarget = it }, onPlayNext = playNext, onAddToQueue = addToQueue)
     val listActions = SongActions(
         onAddToPlaylist = { addTarget = it },
+        onPlayNext = playNext,
+        onAddToQueue = addToQueue,
         removeLabel = "Remove from playlist",
         onRemove = { song -> openList?.let { PlaylistStore.removeSong(it.id, song.id) } },
     )
@@ -197,6 +213,12 @@ fun LibraryScreen(
                         openList, player.currentMediaId, showFolder,
                         if (openList.isFavorites) songActions else listActions,
                         onBack = { openPlaylistId = null },
+                        onShuffle = { player.playShuffled(openList.songs) },
+                        onMove = if (openList.isFavorites) null else ({ song: Song, delta: Int ->
+                            val at = openList.songs.indexOfFirst { it.id == song.id }
+                            val other = openList.songs.getOrNull(at + delta)
+                            if (at >= 0 && other != null) PlaylistStore.swapSongs(openList.id, song.id, other.id)
+                        }),
                     ) { index ->
                         player.playQueue(openList.songs, index)
                     }

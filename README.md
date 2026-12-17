@@ -22,6 +22,9 @@ Made by [Shidh0](https://github.com/Shidh0).
 - Progress bars for downloading lyrics for the whole library and for exporting them
 - Settings to turn the album-art backdrop, the shrink-and-fade and the blur of lyric lines off
 - Favourites and playlists: a heart button in the player and a ⋮ menu on every song; make, rename and delete playlists (saved on the phone)
+- A queue view (the queue button in the player): jump to a song, move it up or down, or remove it; "Play next" and "Add to queue" in the ⋮ menu of every song
+- Playlists can be played in shuffled order and reordered with arrows; hiding a folder in Settings also takes its songs out of the queue that is playing
+- The open player and Settings stay open when you turn the phone
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur
 - Lyrics glow softly as each word is sung
 - Gets lyrics from **LRCLIB**, **Unison**, **AMLL TTML DB** and the **Better Lyrics API** (and, if you turn them on, its KuGou and QQ Music routes), asking all enabled sources
@@ -36,6 +39,7 @@ Made by [Shidh0](https://github.com/Shidh0).
 - Download lyrics for the whole library in one go (it remembers the songs it could not find), and keep your lyrics in a folder with backups
 - Editable rules for cleaning messy song titles, with a preview
 - Saved lyrics on the phone, with a button to clear them (keeping your manual picks if you want)
+- Songs no source has lyrics for are remembered for a week, so they are not searched on every play; "Try again" or "Refresh" asks the sources again (the memory also resets when you change the sources or the cleaning rules)
 - Export lyrics as `.lrc`, with your timing offset included
 
 ## Lyric sources and credit

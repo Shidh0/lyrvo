@@ -11,6 +11,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -46,6 +47,10 @@ class PlayerConnection(private val context: Context) {
     var album by mutableStateOf("")
     var seekTick by mutableStateOf(0)
 
+    /** Goes up whenever the queue changes, so the queue view redraws. */
+    var queueTick by mutableStateOf(0)
+        private set
+
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) = sync()
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = sync()
@@ -53,6 +58,7 @@ class PlayerConnection(private val context: Context) {
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) = sync()
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = sync()
         override fun onRepeatModeChanged(repeatMode: Int) = sync()
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) { queueTick++ }
     }
 
     fun connect() {
@@ -116,6 +122,59 @@ class PlayerConnection(private val context: Context) {
         c.setMediaItems(songs.map { it.toMediaItem() }, startIndex, 0L)
         c.prepare()
         c.play()
+    }
+
+    /** Plays the songs in random order (turns shuffle on, starts at a random song). */
+    fun playShuffled(songs: List<Song>) {
+        val c = controller ?: return
+        if (songs.isEmpty()) return
+        c.shuffleModeEnabled = true
+        c.setMediaItems(songs.map { it.toMediaItem() }, songs.indices.random(), 0L)
+        c.prepare()
+        c.play()
+    }
+
+    /** Puts the song right after the one playing (starts it when nothing is queued). */
+    fun playNext(song: Song) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) playQueue(listOf(song), 0)
+        else c.addMediaItem(c.currentMediaItemIndex + 1, song.toMediaItem())
+    }
+
+    /** Puts the song at the end of the queue (starts it when nothing is queued). */
+    fun addToQueue(song: Song) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) playQueue(listOf(song), 0)
+        else c.addMediaItem(song.toMediaItem())
+    }
+
+    class QueueEntry(val mediaId: String, val title: String, val artist: String)
+
+    /** The queue in playing order (with shuffle on, the next song is not always the next row). */
+    fun queue(): List<QueueEntry> {
+        val c = controller ?: return emptyList()
+        return (0 until c.mediaItemCount).map { i ->
+            val item = c.getMediaItemAt(i)
+            QueueEntry(
+                item.mediaId,
+                item.mediaMetadata.title?.toString().orEmpty(),
+                item.mediaMetadata.artist?.toString().orEmpty(),
+            )
+        }
+    }
+
+    fun queueIndex(): Int = controller?.currentMediaItemIndex ?: 0
+    fun playQueueIndex(i: Int) { controller?.let { it.seekTo(i, 0L); it.play() } }
+    fun removeFromQueue(i: Int) { controller?.removeMediaItem(i) }
+    fun moveInQueue(from: Int, to: Int) { controller?.moveMediaItem(from, to) }
+
+    /** Drops queued songs that are no longer in the library list (for example a folder was hidden). The playing song stays. */
+    fun keepOnly(allowedIds: Set<String>) {
+        val c = controller ?: return
+        val playing = c.currentMediaItemIndex
+        for (i in c.mediaItemCount - 1 downTo 0) {
+            if (i != playing && c.getMediaItemAt(i).mediaId !in allowedIds) c.removeMediaItem(i)
+        }
     }
 
     fun toggle() {

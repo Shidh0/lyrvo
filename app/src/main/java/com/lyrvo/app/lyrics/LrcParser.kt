@@ -1,6 +1,8 @@
 package com.lyrvo.app.lyrics
 
 object LrcParser {
+    /** Word tags of enhanced LRC (<mm:ss.xx>) are not shown in a line-synced view. */
+    private val WORD_TAG = Regex("""<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>""")
     private val TIME = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
 
     /** Parses "[mm:ss.xx] text" lines. A line may carry several timestamps. */
@@ -9,7 +11,7 @@ object LrcParser {
         for (line in raw.lineSequence()) {
             val stamps = TIME.findAll(line).toList()
             if (stamps.isEmpty()) continue
-            val text = line.substring(stamps.last().range.last + 1).trim()
+            val text = line.substring(stamps.last().range.last + 1).replace(WORD_TAG, "").trim()
             for (m in stamps) {
                 val min = m.groupValues[1].toLong()
                 val sec = m.groupValues[2].toLong()

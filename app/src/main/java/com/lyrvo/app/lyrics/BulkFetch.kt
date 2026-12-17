@@ -64,7 +64,7 @@ object BulkFetch {
                     album = song.album,
                     durationSec = (song.durationMs / 1000).toInt(),
                 )
-                when (repo.load(song.id.toString(), query)) {
+                when (repo.load(song.id.toString(), query, ignoreMiss = retryMissed)) {
                     is LyricsResult.Found -> { found++; missed.remove(song.id.toString()) }
                     is LyricsResult.NotFound -> missed.add(song.id.toString())
                     else -> failed++

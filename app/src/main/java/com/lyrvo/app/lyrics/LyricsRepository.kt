@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.abs
 
 /**
  * Asks every active provider at the same time, each with several cleaned versions of the tags
@@ -27,9 +28,17 @@ class LyricsRepository(
         MetadataCleaner.noise = AppPrefs.rules(app)
     }
     private val dir = File(context.filesDir, "lyrics").apply { mkdirs() }
+    private val missPrefs = app.getSharedPreferences("lyrics_misses", Context.MODE_PRIVATE)
 
-    suspend fun load(cacheKey: String, query: TrackQuery): LyricsResult =
+    /** [ignoreMiss]: ask the sources again even if a "not found" answer was saved for this song. */
+    suspend fun load(cacheKey: String, query: TrackQuery, ignoreMiss: Boolean = false): LyricsResult =
         withContext(Dispatchers.IO) {
+            // Saved lyrics of another length belong to a different file that got the same id.
+            val savedLength = savedDuration(cacheKey)
+            if (savedLength > 0 && query.durationSec > 0 && abs(savedLength - query.durationSec) > 3) {
+                file(cacheKey).delete()
+                forgetMiss(cacheKey)
+            }
             readCache(cacheKey)?.let {
                 return@withContext LyricsResult.Found(it, fromCache = true)
             }
@@ -44,6 +53,11 @@ class LyricsRepository(
                 save(cacheKey, it)
                 OffsetStore.set(app, cacheKey, 0) // exported files already include the offset
                 return@withContext LyricsResult.Found(it)
+            }
+
+            if (!ignoreMiss && isRemembered(cacheKey, query)) {
+                val note = "no source had it last time; Try again asks them again"
+                return@withContext LyricsResult.NotFound(query, listOf(ProviderReport("Saved answer", Outcome.NOT_FOUND, note, 0L)))
             }
 
             val providers = registry.active()
@@ -70,11 +84,15 @@ class LyricsRepository(
             val sawError = reports.any { it.outcome == Outcome.ERROR }
             when {
                 found != null -> {
-                    writeCache(cacheKey, found, complete = !sawError)
+                    writeCache(cacheKey, found, complete = !sawError, durationSec = query.durationSec)
+                    forgetMiss(cacheKey)
                     LyricsResult.Found(found, reports)
                 }
                 sawError -> LyricsResult.Error(query, reports)
-                else -> LyricsResult.NotFound(query, reports)
+                else -> {
+                    rememberMiss(cacheKey, query)
+                    LyricsResult.NotFound(query, reports)
+                }
             }
         }
 
@@ -268,6 +286,30 @@ class LyricsRepository(
     /** Keeps lyrics the user picked, so the song loads them first next time. */
     fun save(cacheKey: String, lyrics: Lyrics) {
         writeCache(cacheKey, lyrics, complete = true, manual = true)
+        forgetMiss(cacheKey)
+    }
+
+    // "Not found" answers. Kept for a week, and dropped when the sources, the cleaning rules or the song change.
+    private fun missSignature(): String =
+        registry.active().joinToString(",") { it.id } + "#" + AppPrefs.rulesText(app).hashCode()
+
+    private fun isRemembered(key: String, query: TrackQuery): Boolean {
+        val parts = missPrefs.getString(key, null)?.split("|", limit = 3) ?: return false
+        if (parts.size < 3) return false
+        val at = parts[0].toLongOrNull() ?: return false
+        val length = parts[1].toIntOrNull() ?: 0
+        val fresh = System.currentTimeMillis() - at in 0..MISS_LIFETIME_MS
+        val sameSong = length <= 0 || query.durationSec <= 0 || abs(length - query.durationSec) <= 3
+        return fresh && sameSong && parts[2] == missSignature()
+    }
+
+    private fun rememberMiss(key: String, query: TrackQuery) {
+        missPrefs.edit().putString(key, "${System.currentTimeMillis()}|${query.durationSec}|${missSignature()}").apply()
+    }
+
+    /** Makes the next lookup of this song ask the sources again. */
+    fun forgetMiss(cacheKey: String) {
+        if (missPrefs.contains(cacheKey)) missPrefs.edit().remove(cacheKey).apply()
     }
 
     /** Saved copies: (found automatically, picked by hand). */
@@ -283,6 +325,7 @@ class LyricsRepository(
             if (keepManual && isManual(f)) continue
             if (f.delete()) n++
         }
+        missPrefs.edit().clear().apply()
         return n
     }
 
@@ -318,6 +361,15 @@ class LyricsRepository(
 
     fun clear(cacheKey: String) {
         file(cacheKey).delete()
+        forgetMiss(cacheKey)
+    }
+
+    /** The song length (seconds) stored with an automatic result; 0 when unknown (older or hand-picked entries). */
+    private fun savedDuration(key: String): Int = try {
+        val f = file(key)
+        if (f.exists()) JSONObject(f.readText()).optInt("dur", 0) else 0
+    } catch (e: Exception) {
+        0
     }
 
     private fun rank(l: Lyrics): Int = when {
@@ -359,12 +411,13 @@ class LyricsRepository(
         null
     }
 
-    private fun writeCache(key: String, l: Lyrics, complete: Boolean, manual: Boolean = false) {
+    private fun writeCache(key: String, l: Lyrics, complete: Boolean, manual: Boolean = false, durationSec: Int = 0) {
         try {
             val a = l.attribution
             val o = JSONObject()
                 .put("v", if (complete) 2 else 1)
                 .put("manual", manual)
+                .apply { if (durationSec > 0 && !manual) put("dur", durationSec) }
                 .put("raw", l.raw)
                 .put("format", l.format.name)
                 .put("source", a.sourceName)
@@ -380,5 +433,6 @@ class LyricsRepository(
     private companion object {
         const val PROVIDER_TIMEOUT_MS = 20_000L
         const val MAX_TITLE_RESULTS = 10
+        const val MISS_LIFETIME_MS = 7L * 24 * 60 * 60 * 1000
     }
 }

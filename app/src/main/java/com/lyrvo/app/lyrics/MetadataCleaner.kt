@@ -131,23 +131,6 @@ object MetadataCleaner {
         val names = splitArtists(artist) + artist
         return if (names.any { it.equals(left, ignoreCase = true) }) title.substring(idx + 3).trim() else title
     }
-
-    /** The queries to try, in order, without duplicates. Never empty. */
-    fun variants(q: TrackQuery): List<Variant> {
-        val out = LinkedHashMap<String, Variant>()
-        fun add(label: String, title: String, artist: String, album: String) {
-            if (title.isBlank() || artist.isBlank()) return
-            val key = title.lowercase() + "\u0000" + artist.lowercase()
-            if (key !in out) out[key] = Variant(label, TrackQuery(title, artist, album, q.durationSec))
-        }
-        add("your tags", q.title, q.artist, q.album)
-        val artist = cleanArtist(q.artist)
-        val title = cleanTitle(q.title, artist)
-        add("cleaned tags", title, artist, q.album)
-        add("main artist, no album", stripFeat(title), primaryArtist(artist), "")
-        if (out.isEmpty()) out["original"] = Variant("your tags", q)
-        return out.values.toList()
-    }
 }
 
 /** Removes credit and advertising lines that some sources mix into the lyrics. */

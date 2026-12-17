@@ -16,6 +16,7 @@ import androidx.core.view.WindowCompat
 import kotlin.math.abs
 import com.lyrvo.app.lyrics.BulkFetch
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.runtime.CompositionLocalProvider
@@ -142,6 +143,9 @@ fun PlayerScreen(
         }
     }
     var result by remember { mutableStateOf<LyricsResult?>(null) }
+    var showQueue by remember { mutableStateOf(false) }
+    // "Try again" also forgets a saved "not found" answer, so the sources are really asked again.
+    val tryAgain: () -> Unit = { mediaId?.let { repo.forgetMiss(it) }; picked = null; retry++ }
     var showTiming by remember(mediaId) { mutableStateOf(false) }
     var sleepOpen by remember { mutableStateOf(false) }
     // Per-song lyrics timing; positive shows the lyrics earlier.
@@ -256,14 +260,15 @@ fun PlayerScreen(
                             )
                         }
                     }
-                    is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = { picked = null; retry++ }, onSearch = openManual)
-                    is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = { picked = null; retry++ }, onSearch = openManual)
+                    is LyricsResult.NotFound -> NoLyricsView(r.query, r.reports, error = false, onRetry = tryAgain, onSearch = openManual)
+                    is LyricsResult.Error -> NoLyricsView(r.query, r.reports, error = true, onRetry = tryAgain, onSearch = openManual)
                 }
             }
-            Controls(player)
+            Controls(player, onQueue = { showQueue = true })
         }
         }
         if (sleepOpen) SleepDialog { sleepOpen = false }
+        if (showQueue) QueueSheet(player) { showQueue = false }
         if (showInfo) LyricsInfoSheet(
             result = result,
             onRefresh = { mediaId?.let { repo.clear(it) }; picked = null; retry++ },
@@ -310,33 +315,6 @@ fun rememberPlaybackPosition(player: PlayerConnection): State<Long> {
         }
     }
     return state
-}
-
-@Composable
-private fun TopBar(player: PlayerConnection, onClose: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onClose) {
-            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close player")
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                player.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                player.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 @Composable
@@ -515,25 +493,6 @@ private fun ResumeButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun LyricLineRow(line: LyricLine, active: Boolean, onClick: () -> Unit) {
-    val color by animateColorAsState(
-        if (active) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-        label = "lyricColor",
-    )
-    Text(
-        text = line.text.ifBlank { "♪" },
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
-        color = color,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-    )
-}
-
-@Composable
 private fun PlainLyrics(lyrics: Lyrics) {
     val extras = rememberLyricExtras(lyrics)
     Box(Modifier.fillMaxSize()) {
@@ -571,7 +530,7 @@ private fun PlainLyrics(lyrics: Lyrics) {
 }
 
 @Composable
-private fun Controls(player: PlayerConnection) {
+private fun Controls(player: PlayerConnection, onQueue: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         SeekBar(player)
         Row(
@@ -580,7 +539,7 @@ private fun Controls(player: PlayerConnection) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             DotUnder(player.shuffle) {
-                IconButton(onClick = { player.toggleShuffle() }) {
+                IconButton(onClick = { player.toggleShuffle() }, modifier = Modifier.size(40.dp)) {
                     Icon(
                         Icons.Rounded.Shuffle, contentDescription = "Shuffle",
                         tint = if (player.shuffle) MaterialTheme.colorScheme.primary
@@ -588,21 +547,21 @@ private fun Controls(player: PlayerConnection) {
                     )
                 }
             }
-            IconButton(onClick = { player.previous() }, modifier = Modifier.size(56.dp)) {
+            IconButton(onClick = { player.previous() }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", modifier = Modifier.size(32.dp))
             }
-            FilledIconButton(onClick = { player.toggle() }, modifier = Modifier.size(72.dp)) {
+            FilledIconButton(onClick = { player.toggle() }, modifier = Modifier.size(64.dp)) {
                 Icon(
                     if (player.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = if (player.isPlaying) "Pause" else "Play",
                     modifier = Modifier.size(36.dp),
                 )
             }
-            IconButton(onClick = { player.next() }, modifier = Modifier.size(56.dp)) {
+            IconButton(onClick = { player.next() }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = "Next", modifier = Modifier.size(32.dp))
             }
             DotUnder(player.repeatMode != Player.REPEAT_MODE_OFF) {
-                IconButton(onClick = { player.cycleRepeat() }) {
+                IconButton(onClick = { player.cycleRepeat() }, modifier = Modifier.size(40.dp)) {
                     Icon(
                         if (player.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         contentDescription = "Repeat",
@@ -610,6 +569,9 @@ private fun Controls(player: PlayerConnection) {
                         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                     )
                 }
+            }
+            IconButton(onClick = onQueue, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.QueueMusic, contentDescription = "Queue")
             }
         }
     }

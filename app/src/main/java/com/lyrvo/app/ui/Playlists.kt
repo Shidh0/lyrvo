@@ -22,7 +22,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material3.AlertDialog
@@ -63,6 +66,8 @@ class SongActions(
     val onAddToPlaylist: (Song) -> Unit,
     val removeLabel: String? = null,
     val onRemove: ((Song) -> Unit)? = null,
+    val onPlayNext: ((Song) -> Unit)? = null,
+    val onAddToQueue: ((Song) -> Unit)? = null,
 )
 
 @Composable
@@ -71,6 +76,8 @@ fun SongMenu(song: Song, actions: SongActions) {
     val fav = song.id in PlaylistStore.data.favorites
     val removeLabel = actions.removeLabel
     val remove = actions.onRemove
+    val playNext = actions.onPlayNext
+    val addToQueue = actions.onAddToQueue
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Rounded.MoreVert, contentDescription = "Song options")
@@ -86,6 +93,20 @@ fun SongMenu(song: Song, actions: SongActions) {
                     PlaylistStore.toggleFavorite(song.id)
                 },
             )
+            if (playNext != null) {
+                DropdownMenuItem(
+                    text = { Text("Play next") },
+                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, contentDescription = null) },
+                    onClick = { open = false; playNext(song) },
+                )
+            }
+            if (addToQueue != null) {
+                DropdownMenuItem(
+                    text = { Text("Add to queue") },
+                    leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null) },
+                    onClick = { open = false; addToQueue(song) },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Add to playlist") },
                 leadingIcon = { Icon(Icons.Rounded.QueueMusic, contentDescription = null) },
@@ -206,8 +227,12 @@ fun PlaylistDetail(
     showFolder: Boolean,
     actions: SongActions,
     onBack: () -> Unit,
+    onShuffle: () -> Unit = {},
+    /** Moves a song up (-1) or down (+1); null hides the reorder button (Favourites). */
+    onMove: ((Song, Int) -> Unit)? = null,
     onPlay: (Int) -> Unit,
 ) {
+    var reordering by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Column(
@@ -226,10 +251,23 @@ fun PlaylistDetail(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (p.songs.isNotEmpty()) {
-                    Button(onClick = { onPlay(0) }, modifier = Modifier.padding(vertical = 12.dp)) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(onClick = { onPlay(0) }) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Play")
+                        }
                         Spacer(Modifier.width(8.dp))
-                        Text("Play")
+                        OutlinedButton(onClick = onShuffle) {
+                            Icon(Icons.Rounded.Shuffle, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Shuffle")
+                        }
+                    }
+                    if (onMove != null && p.songs.size > 1) {
+                        TextButton(onClick = { reordering = !reordering }) {
+                            Text(if (reordering) "Done" else "Reorder")
+                        }
                     }
                 } else {
                     Text(
@@ -243,8 +281,22 @@ fun PlaylistDetail(
             }
         }
         itemsIndexed(p.songs, key = { _, s -> s.id }) { index, song ->
-            SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder, actions = actions) {
-                onPlay(index)
+            if (reordering && onMove != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder, actions = null) { }
+                    }
+                    IconButton(onClick = { onMove(song, -1) }, enabled = index > 0) {
+                        Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move up")
+                    }
+                    IconButton(onClick = { onMove(song, 1) }, enabled = index < p.songs.lastIndex) {
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move down")
+                    }
+                }
+            } else {
+                SongRow(song, isCurrent = song.id.toString() == playingId, showFolder = showFolder, actions = actions) {
+                    onPlay(index)
+                }
             }
         }
     }
