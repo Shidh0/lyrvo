@@ -115,7 +115,12 @@ object LyricsFolder {
      * Writes a lossless backup (.lyrvo.json: the saved entry exactly as stored, plus the offset) for every
      * song with saved lyrics, and optionally an .lrc copy for other players. Returns the number of songs.
      */
-    fun exportAll(c: Context, repo: LyricsRepository, songs: List<Song>): Int {
+    fun exportAll(
+        c: Context,
+        repo: LyricsRepository,
+        songs: List<Song>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Int {
         val tree = tree(c) ?: return 0
         val existing = list(c, tree)
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, rootId(c, tree))
@@ -126,7 +131,9 @@ object LyricsFolder {
             c.contentResolver.openOutputStream(target, "wt")?.use { it.write(text.toByteArray()) }
         }
         var n = 0
-        for (song in songs) {
+        val todo = songs.filter { repo.hasSaved(it.id.toString()) }
+        for ((i, song) in todo.withIndex()) {
+            onProgress(i, todo.size)
             val key = song.id.toString()
             val entry = repo.entryJson(key) ?: continue
             val artist = song.artist.takeIf { it != "Unknown artist" }.orEmpty()
@@ -145,6 +152,7 @@ object LyricsFolder {
                 // skip this song
             }
         }
+        onProgress(todo.size, todo.size)
         return n
     }
 }

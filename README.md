@@ -18,6 +18,8 @@ Made by [Shidh0](https://github.com/Shidh0).
 - Songs, Albums and Playlists
 - Ppure black (AMOLED), Dark or Midnight backgrounds and eight accent colours to choose from (Settings > Appearance)
 - A sleep timer (5 to 60 minutes, or when the song ends)
+- Behaves like a normal music player when other audio comes: the music fades out when another app starts playing, fades back in after a short interruption such as a call, and dips for a navigation prompt
+- Progress bars for downloading lyrics for the whole library and for exporting them
 - Settings to turn the album-art backdrop, the shrink-and-fade and the blur of lyric lines off
 - Favourites and playlists: a heart button in the player and a ⋮ menu on every song; make, rename and delete playlists (saved on the phone)
 - Animated lyrics: the line being sung is full size and bright, nearby lines fade, shrink and (on Android 12 and newer) blur

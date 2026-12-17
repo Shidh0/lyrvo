@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -135,6 +136,7 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
         mutableStateOf(if (jaInstalled) "Installed (${DictionaryPack.sizeMb(context)} MB)" else "Not downloaded")
     }
     var exporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var folderLabel by remember {
         mutableStateOf(LyricsFolder.label(context))
     }
@@ -535,6 +537,12 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                             },
                         ) { Text("Download lyrics for all songs without any") }
                         if (bulk != null) {
+                            if (bulk.running) {
+                                LinearProgressIndicator(
+                                    progress = { if (bulk.total > 0) bulk.done.toFloat() / bulk.total else 1f },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                             Text(
                                 (if (bulk.running) "Working… " else "Finished. ") +
                                     "${bulk.done} of ${bulk.total} checked, ${bulk.found} found, " +
@@ -617,14 +625,28 @@ fun SettingsScreen(onClose: () -> Unit, onPreview: (Song, Lyrics, List<Song>) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(enabled = !exporting && LyricsFolder.tree(context) != null, onClick = {
                                 exporting = true
+                                exportProgress = 0 to 0
                                 scope.launch {
                                     val n = withContext(Dispatchers.IO) {
-                                        LyricsFolder.exportAll(context, lyricsRepo, SongRepository.loadSongs(context))
+                                        LyricsFolder.exportAll(context, lyricsRepo, SongRepository.loadSongs(context)) { done, total ->
+                                            exportProgress = done to total
+                                        }
                                     }
                                     exporting = false
+                                    exportProgress = null
                                     Toast.makeText(context, "Exported $n songs", Toast.LENGTH_LONG).show()
                                 }
                             }) { Text(if (exporting) "Exporting…" else "Export all") }
+                        }
+                        exportProgress?.let { (done, total) ->
+                            LinearProgressIndicator(
+                                progress = { if (total > 0) done.toFloat() / total else 0f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                if (total > 0) "Exporting $done of $total songs" else "Getting ready…",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
                 }

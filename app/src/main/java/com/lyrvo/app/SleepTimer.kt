@@ -46,13 +46,13 @@ object SleepTimer {
             val left = endsAt - SystemClock.elapsedRealtime()
             if (left <= 0L) {
                 player?.pause()
-                player?.volume = 1f
+                PlayerVolume.sleep(1f)
                 endsAt = 0L
                 remainingMs = 0L
                 return
             }
             remainingMs = left
-            if (left <= FADE_MS) player?.volume = (left.toFloat() / FADE_MS).coerceIn(0f, 1f)
+            if (left <= FADE_MS) PlayerVolume.sleep((left.toFloat() / FADE_MS).coerceIn(0f, 1f))
             handler.postDelayed(this, if (left <= FADE_MS) 200L else 1000L)
         }
     }
@@ -91,6 +91,6 @@ object SleepTimer {
             untilSongEnds = false
             player?.setPauseAtEndOfMediaItems(false)
         }
-        player?.volume = 1f
+        PlayerVolume.sleep(1f)
     }
 }

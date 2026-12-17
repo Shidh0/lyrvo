@@ -10,6 +10,7 @@ import androidx.media3.session.MediaSessionService
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private var focusFader: FocusFader? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -19,12 +20,14 @@ class PlaybackService : MediaSessionService() {
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                     .setUsage(C.USAGE_MEDIA)
                     .build(),
-                /* handleAudioFocus = */ true,
+                /* handleAudioFocus = */ false, // FocusFader does it, with fades
             )
             .setHandleAudioBecomingNoisy(true) // pause when headphones unplug
             .build()
         session = MediaSession.Builder(this, player).build()
+        PlayerVolume.attach(player)
         SleepTimer.attach(player)
+        focusFader = FocusFader(this, player).also { it.start() }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
@@ -36,7 +39,10 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        focusFader?.release()
+        focusFader = null
         SleepTimer.detach()
+        PlayerVolume.detach()
         session?.run {
             player.release()
             release()
