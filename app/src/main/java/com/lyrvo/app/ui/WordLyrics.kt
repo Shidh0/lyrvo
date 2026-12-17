@@ -32,6 +32,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -486,19 +491,32 @@ private fun WordText(
         Text(text, style = style, color = color, modifier = modifier)
     } else {
         val n = text.length
-        Row(modifier) {
+        // Where each letter's middle is inside the word, and how wide the word is (measured on screen).
+        val centers = remember(text) { FloatArray(n) { -1f } }
+        var rowWidth by remember(text) { mutableFloatStateOf(0f) }
+        Row(modifier.onSizeChanged { rowWidth = it.width.toFloat() }) {
             text.forEachIndexed { i, ch ->
                 Text(
                     ch.toString(),
                     style = style,
                     color = color,
-                    modifier = Modifier.graphicsLayer {
-                        // A gentle bump four letters wide that travels along the word as it is sung.
-                        val p = ((position.value - startMs).toFloat() / length).coerceIn(0f, 1f)
-                        val t = (p * (n + 4f) - i) / 4f
-                        val bump = if (t > 0f && t < 1f) sin(PI.toFloat() * t) else 0f
-                        translationY = -bump * size.height * 0.08f
-                    },
+                    modifier = Modifier
+                        .onGloballyPositioned { centers[i] = it.positionInParent().x + it.size.width / 2f }
+                        .graphicsLayer {
+                            val w = rowWidth
+                            if (w > 0f) {
+                                // The bump rides on the front of the glow sweep (same maths as in LitWord),
+                                // so the letter being sung is the one that is raised.
+                                val p = ((position.value - startMs).toFloat() / length).coerceIn(0f, 1f)
+                                val soft = minOf(size.height * 0.6f, w * 0.6f).coerceAtLeast(8f)
+                                val front = p * (w + soft + 16f) - soft / 2f
+                                val x = if (centers[i] >= 0f) centers[i] else (i + 0.5f) / n * w
+                                // A gentle bump about four letters wide, centred on the front.
+                                val t = 0.5f + (front - x) / (4f * w / n)
+                                val bump = if (t > 0f && t < 1f) sin(PI.toFloat() * t) else 0f
+                                translationY = -bump * size.height * 0.08f
+                            }
+                        },
                 )
             }
         }
